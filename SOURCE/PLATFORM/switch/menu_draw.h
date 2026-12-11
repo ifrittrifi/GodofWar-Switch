@@ -28,6 +28,7 @@ void menu_draw(const MenuState *m, int sel, uint32_t *dst, int stride, const cha
 typedef struct {
     MenuImage scaled[6];   /* urutan ORIG_* (menu_assets.h), sudah diskalakan ke layar 1280x720 */
     int x[6], y[6];        /* posisi kiri-atas ikon di layar 1280x720 */
+    MenuImage indicator[3];/* penanda pilihan yang sudah direntang untuk tiap ikon (GOW1, GOW2, Credits) */
 } MenuOriginalLayout;
 /* membangun tata letak dari gambar asli (MenuImage[6] urutan ORIG_*); 0 bila gambar inti tidak lengkap */
 int menu_original_prepare(MenuOriginalLayout *l, const MenuImage *img);

@@ -256,9 +256,19 @@ int menu_original_prepare(MenuOriginalLayout *l, const MenuImage *img) {
             l->y[i] = (int)(orig_center[i][1] * ky) - l->scaled[i].h / 2;
         }
     }
+    /* Selection_Indicator.tga (264x176, bilah atas dan bawah). Diukur dari tangkapan layar asli dengan God of War II
+       terpilih: lebar = ukuran asli, tinggi direntang hingga bilah membingkai ikon (176 -> +-151 piksel Vita untuk
+       ikon setinggi 148), pusat = pusat ikon. Tinggi untuk ikon lain = tinggi ikon + 3 [belum pasti: hanya GoW II yang
+       sudah diukur]. */
+    if (img[4].px)
+        for (int i = 0; i < 3; i++)
+            scale_image(&img[4], &l->indicator[i], (int)(img[4].w * kx + 0.5f), (int)((img[1 + i].h + 3) * ky + 0.5f));
     return 1;
 }
-void menu_original_free(MenuOriginalLayout *l) { for (int i = 0; i < 6; i++) { free(l->scaled[i].px); l->scaled[i].px = NULL; } }
+void menu_original_free(MenuOriginalLayout *l) {
+    for (int i = 0; i < 6; i++) { free(l->scaled[i].px); l->scaled[i].px = NULL; }
+    for (int i = 0; i < 3; i++) { free(l->indicator[i].px); l->indicator[i].px = NULL; }
+}
 
 static void blit_alpha(uint32_t *dst, int stride, const MenuImage *im, int x0, int y0, unsigned alpha) {
     for (int y = 0; y < im->h; y++) {
@@ -279,13 +289,13 @@ void menu_draw_original(const MenuOriginalLayout *l, int sel, float pulse, float
         for (int x = 0; x < MENU_W; x++) row[x] = src[x] | 0xFF000000u;
     }
     const int item = sel + 1;   /* 0 GOW1, 1 GOW2, 2 Credits -> ORIG_GOW1.. */
-    if (l->scaled[4].px) {
-        const MenuImage *ind = &l->scaled[4];
-        blit_alpha(dst, stride, ind, l->x[item] + l->scaled[item].w / 2 - ind->w / 2, l->y[item] + l->scaled[item].h / 2 - ind->h / 2,
-                   (unsigned)(170 + 85 * pulse));
+    for (int i = 1; i <= 3; i++) blit_alpha(dst, stride, &l->scaled[i], l->x[i], l->y[i], 255);
+    if (l->indicator[sel].px) {   /* [belum pasti] kedip: tangkapan layar asli menunjukkan penanda penuh (tanpa kedip terukur) */
+        const MenuImage *ind = &l->indicator[sel];
+        (void)pulse;
+        blit_alpha(dst, stride, ind, l->x[item] + l->scaled[item].w / 2 - ind->w / 2, l->y[item] + l->scaled[item].h / 2 - ind->h / 2, 255);
     }
-    for (int i = 1; i <= 3; i++) blit_alpha(dst, stride, &l->scaled[i], l->x[i], l->y[i], i == item ? 255 : 255);
-    if (!l->scaled[4].px) frame(dst, stride, l->x[item], l->y[item], l->scaled[item].w, l->scaled[item].h, 2, GOLD, (unsigned)(120 + 100 * pulse));
+    if (!l->indicator[sel].px) frame(dst, stride, l->x[item], l->y[item], l->scaled[item].w, l->scaled[item].h, 2, GOLD, (unsigned)(120 + 100 * pulse));
     if (fade < 1.0f) {
         const unsigned k = (unsigned)(256 * fade);
         for (int y = 0; y < MENU_H; y++) for (int x = 0; x < MENU_W; x++) dst[y * stride + x] = scale(dst[y * stride + x], k);
