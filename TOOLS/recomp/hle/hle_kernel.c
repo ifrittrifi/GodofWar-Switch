@@ -92,6 +92,26 @@ static void write_remaining(uint32_t ptmo, struct timespec *dl, int have_dl) {
 }
 
 /* ------------------------------------------------------------- mutex rekursif umum */
+/* diagnostik macet: objek kunci yang sedang ditunggu tiap thread host (hle_dump_locks) */
+#define MAX_WAITREC 64
+static struct { pthread_t th; int obj; uint32_t lr, lr2; } waitrec[MAX_WAITREC];
+static pthread_mutex_t waitrec_lock = PTHREAD_MUTEX_INITIALIZER;
+static CPU *rt_cpu_for_wait(void);
+static void wait_note(int obj) {
+    pthread_t me = pthread_self(); CPU *c = rt_cpu_for_wait();
+    pthread_mutex_lock(&waitrec_lock);
+    int k = -1;
+    for (int i = 0; i < MAX_WAITREC; i++) if (waitrec[i].obj && pthread_equal(waitrec[i].th, me)) { k = i; break; }
+    if (k < 0) for (int i = 0; i < MAX_WAITREC; i++) if (!waitrec[i].obj) { k = i; break; }
+    if (k >= 0) { waitrec[k].th = me; waitrec[k].obj = obj; waitrec[k].lr = c ? c->r[14] : 0; waitrec[k].lr2 = c ? LD32(c->r[13] + 4) : 0; }   /* lr2: [sp+4] = lr yang disimpan pembungkus (push {r4, lr}) */
+    pthread_mutex_unlock(&waitrec_lock);
+}
+static void wait_done(void) {
+    pthread_t me = pthread_self();
+    pthread_mutex_lock(&waitrec_lock);
+    for (int i = 0; i < MAX_WAITREC; i++) if (waitrec[i].obj && pthread_equal(waitrec[i].th, me)) waitrec[i].obj = 0;
+    pthread_mutex_unlock(&waitrec_lock);
+}
 static uint32_t mtx_lock(KObj *o, int cnt, uint32_t ptmo, uint32_t err_own) {
     struct timespec dl; int hd = 0;
     pthread_mutex_lock(&o->m);
@@ -100,9 +120,11 @@ static uint32_t mtx_lock(KObj *o, int cnt, uint32_t ptmo, uint32_t err_own) {
         if (!o->recursive) { pthread_mutex_unlock(&o->m); return err_own; }
         o->count += cnt; pthread_mutex_unlock(&o->m); return 0;
     }
+    if (o->owned) wait_note((int)(o - kobj));
     while (o->owned) {
-        if (timed_wait(o, ptmo, &dl, &hd)) { write_remaining(ptmo, &dl, hd); pthread_mutex_unlock(&o->m); return ERR_WAIT_TIMEOUT; }
+        if (timed_wait(o, ptmo, &dl, &hd)) { wait_done(); write_remaining(ptmo, &dl, hd); pthread_mutex_unlock(&o->m); return ERR_WAIT_TIMEOUT; }
     }
+    wait_done();
     o->owned = 1; o->owner = me; o->count = cnt;
     write_remaining(ptmo, &dl, hd);
     pthread_mutex_unlock(&o->m);
@@ -762,18 +784,25 @@ void hlen_sceKernelFindMemBlockByAddr(CPU *c) {   /* (addr, size) -> UID */
     c->r[0] = 0x80020006u;
 }
 
-/* diagnostik macet (switch_setup.c stall_dump): mutex/lwmutex yang sedang dimiliki dan pemiliknya */
+/* diagnostik macet (switch_setup.c stall_dump): mutex/lwmutex yang dimiliki, pemiliknya, dan siapa menunggu apa */
+static CPU *rt_cpu_for_wait(void) { return tls_cpu; }
+static const char *thread_name_of(pthread_t th) {
+    for (int t = 1; t < MAX_K; t++)
+        if (kobj[t].type == K_THREAD && kobj[t].started && !kobj[t].finished && t != main_tid && pthread_equal(kobj[t].th, th)) return kobj[t].name;
+    if (main_ready && pthread_equal(main_pthread, th)) return "utama";
+    return "?";
+}
 void hle_dump_locks(void) {
     int n = 0;
     for (int i = 1; i < MAX_K; i++) {
         KObj *o = &kobj[i];
         if ((o->type != K_LWMUTEX && o->type != K_MUTEX) || !o->owned) continue;
-        const char *owner = "?";
-        for (int t = 1; t < MAX_K; t++)
-            if (kobj[t].type == K_THREAD && kobj[t].started && !kobj[t].finished && t != main_tid && pthread_equal(kobj[t].th, o->owner)) { owner = kobj[t].name; break; }
-        if (!strcmp(owner, "?") && main_ready && pthread_equal(main_pthread, o->owner)) owner = "utama";
-        fprintf(stderr, "[macet] kunci %s '%s' count=%d rekursif=%d pemilik=%s\n", o->type == K_LWMUTEX ? "lwmutex" : "mutex", o->name, o->count, o->recursive, owner);
+        fprintf(stderr, "[macet] kunci #%d %s '%s' count=%d rekursif=%d pemilik=%s\n", i, o->type == K_LWMUTEX ? "lwmutex" : "mutex", o->name, o->count, o->recursive, thread_name_of(o->owner));
         n++;
     }
     fprintf(stderr, "[macet] %d kunci sedang dimiliki\n", n);
+    pthread_mutex_lock(&waitrec_lock);
+    for (int i = 0; i < MAX_WAITREC; i++)
+        if (waitrec[i].obj) fprintf(stderr, "[macet] %s menunggu kunci #%d '%s' (lr guest %08X, [sp+4] %08X)\n", thread_name_of(waitrec[i].th), waitrec[i].obj, kobj[waitrec[i].obj].name, waitrec[i].lr, waitrec[i].lr2);
+    pthread_mutex_unlock(&waitrec_lock);
 }

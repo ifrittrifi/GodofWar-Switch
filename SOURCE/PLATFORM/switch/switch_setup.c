@@ -385,7 +385,7 @@ static void prof_report(void) {
    frame (mis. loading tidak selesai) tidak terdeteksi otomatis: tahan L3 + R3 (klik kedua stik) 3 detik.
    Alamat mentah ditulis lebih dulu (relatif terhadap switch_setup), baru nama fungsinya, karena pemuatan symbols.txt bisa ikut macet bila kunci heap yang tersangkut. */
 #define STALL_SECONDS 10
-#define STALL_DEPTH 8
+#define STALL_DEPTH 16
 static volatile u32 heartbeat;
 static Thread stall_thread_handle;
 void switch_heartbeat(void) { heartbeat++; }   /* dipanggil tiap frame game (frame_vulkan.cpp) */
