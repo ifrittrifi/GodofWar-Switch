@@ -539,6 +539,9 @@ static ssize_t log_write(struct _reent *r, void *fd, const char *ptr, size_t len
 }
 static const devoptab_t log_dev = { .name = "log", .structSize = sizeof(int), .open_r = log_open, .close_r = log_close, .write_r = log_write };
 static void log_setup(int append) {
+    /* tanpa_log.txt di folder aplikasi: stdout/stderr tidak diarahkan ke mana pun (untuk membuktikan layar hitam bukan
+       karena log, lihat docs) */
+    if (access(BASE "/tanpa_log.txt", F_OK) == 0) return;
     log_fd = open(BASE "/GodofWar-Switch.log", O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
     if (log_fd < 0) return;
     if (append) lseek(log_fd, 0, SEEK_END);

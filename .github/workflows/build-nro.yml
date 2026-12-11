@@ -4,10 +4,7 @@
 name: godofwar-nro
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/build-nro.yml", "dump/**", "SOURCE/**", "TOOLS/**", "THIRD_PARTY/**"]
-  workflow_dispatch:
+  workflow_dispatch:   # hanya dijalankan manual oleh pemilik repo (tidak otomatis saat push)
 
 permissions:
   contents: read
