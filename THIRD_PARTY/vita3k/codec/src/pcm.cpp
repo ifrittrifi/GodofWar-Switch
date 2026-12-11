@@ -234,8 +234,10 @@ bool PCMDecoderState::send(const uint8_t *data, uint32_t size) {
                     sample >>= 8;
                 }
 
+                // riwayat 16-bit seperti keluaran: tanpa ini prediktor IIR bisa menyimpang tanpa batas (dengung keras)
+                sample = std::clamp(sample, -32768, 32767);
                 // Multichannel interleaving
-                buffer[j * src_ch + ch] = static_cast<std::int16_t>(std::clamp(sample, -32768, 32767));
+                buffer[j * src_ch + ch] = static_cast<std::int16_t>(sample);
 
                 hist4 = hist3;
                 hist3 = hist2;

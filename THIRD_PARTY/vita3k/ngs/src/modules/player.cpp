@@ -82,10 +82,19 @@ void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
         }
     }
 
-    // Port GoW: perubahan laju tidak lagi mereset riwayat ADPCM dan penyesuai laju. Riwayat ADPCM adalah keadaan
-    // dekoder data yang sama (tidak bergantung laju), dan penyesuai laju linear meneruskan fasenya; reset di sini
-    // membuat letupan tiap kali SCREAM mengubah pitch.
-    (void)logical;
+    // Port GoW: perubahan laju saja tidak mereset (letupan tiap SCREAM mengubah pitch). Tetapi bila data yang diputar
+    // berganti (alamat/ukuran buffer, jenis, kanal) riwayat HE-ADPCM lama tidak cocok dengan data baru: prediktor
+    // 4-tap HEVAG lalu menyimpang menjadi dengung bas keras yang terpotong (bug suara gow2), jadi reset di situ.
+    bool new_data = old_params->type != new_params->type || old_params->channels != new_params->channels
+        || old_params->start_buffer != new_params->start_buffer;
+    for (int i = 0; i < SCE_NGS_PLAYER_MAX_BUFFERS && !new_data; i++)
+        new_data = old_params->buffer_params[i].buffer.address() != new_params->buffer_params[i].buffer.address()
+            || old_params->buffer_params[i].bytes_count != new_params->buffer_params[i].bytes_count;
+    if (new_data) {
+        ADPCMHistory hist_empty{};
+        std::fill_n(logical->adpcm_history, SCE_NGS_PLAYER_MAX_PCM_CHANNELS, hist_empty);
+        logical->adpcm_buffer.clear();
+    }
 }
 
 void PlayerModule::set_default_preset(const MemState &mem, ModuleData &data) {
