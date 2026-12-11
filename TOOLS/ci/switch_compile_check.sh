@@ -53,7 +53,7 @@ if [ "$gagal" -eq 0 ] && [ "$ok" -gt 0 ]; then
     if link_game; then
         mkdir -p "$B/romfs" && cp -r "$V/shaders-builtin" "$B/romfs/"
         aarch64-none-elf-nm -n --defined-only "$B/game.elf" | grep -E ' [tTwW] ' > "$B/romfs/symbols.txt"
-        NRO_NAME=GodofWar-Switch; TITLE="God of War Collection"
+        NRO_NAME=GodofWar-Switch; TITLE="God of War: Collection"
         # ikon opsional (JPEG 256x256); tanpa berkas ini dipakai ikon bawaan
         ICON=""; [ -f "$C/switch/icon.jpg" ] && ICON="--icon=$C/switch/icon.jpg"
         "$DKP/tools/bin/nacptool" --create "$TITLE" "GodofWar-Switch" "0.0.1" "$B/game.nacp" &&
