@@ -72,8 +72,27 @@ static int kalloc(int type, const char *name) {
 static void kfree(KObj *o) { pthread_mutex_destroy(&o->m); pthread_cond_destroy(&o->cv); o->type = K_FREE; }
 
 /* timeout guest: pointer ke SceUInt32 mikrodetik (NULL = tak terbatas). Sisa waktu ditulis balik. */
+/* ---- serialisasi thread FIOS (libfios2, thread bernama "SceFios*").
+   libfios2 punya urutan kunci terbalik: thread IO memegang kunci scheduler-nya lalu mengunci SceFiosChunk, sedangkan
+   thread callback memegang SceFiosChunk lalu mengunci scheduler thread IO (fn_8021FC16 -> fn_8021F936 @0x8021FA08
+   vs fn_8021F936 -> fn_80213128 -> fn_8021F2AC @0x8021F2DE). Di Vita thread-thread itu satu inti tanpa time-slicing,
+   jadi hanya berganti saat menunggu; di sini mereka jalan paralel dan buntu (log [macet] kunci #7/#18/#22).
+   Satu kunci untuk semua thread FIOS, dilepas hanya selama menunggu (timed_wait, delay, join, exit). */
+static pthread_mutex_t serial_lock = PTHREAD_MUTEX_INITIALIZER;
+static __thread int tls_serial;      /* thread ini ikut serialisasi */
+static __thread int tls_serial_held; /* sedang memegang serial_lock */
+static void serial_release(void) { if (tls_serial_held) { tls_serial_held = 0; pthread_mutex_unlock(&serial_lock); } }
+static void serial_acquire(void) { if (tls_serial && !tls_serial_held) { pthread_mutex_lock(&serial_lock); tls_serial_held = 1; } }
+/* tunggu cond dengan o->m terpegang: lepas serial_lock selama menunggu; ambil lagi tanpa memegang o->m (hindari buntu) */
+static int serial_cond_wait(pthread_cond_t *cv, pthread_mutex_t *m, const struct timespec *dl) {
+    const int was = tls_serial_held;
+    if (was) serial_release();
+    int r = dl ? pthread_cond_timedwait(cv, m, dl) : pthread_cond_wait(cv, m);
+    if (was) { pthread_mutex_unlock(m); serial_acquire(); pthread_mutex_lock(m); }
+    return r;
+}
 static int timed_wait(KObj *o, uint32_t ptmo, struct timespec *dl, int *have_dl) {
-    if (!ptmo) { pthread_cond_wait(&o->cv, &o->m); return 0; }
+    if (!ptmo) { serial_cond_wait(&o->cv, &o->m, NULL); return 0; }
     if (!*have_dl) {
         uint32_t us = LD32(ptmo);
         clock_gettime(CLOCK_REALTIME, dl);
@@ -81,7 +100,7 @@ static int timed_wait(KObj *o, uint32_t ptmo, struct timespec *dl, int *have_dl)
         if (dl->tv_nsec >= 1000000000L) { dl->tv_sec++; dl->tv_nsec -= 1000000000L; }
         *have_dl = 1;
     }
-    int r = pthread_cond_timedwait(&o->cv, &o->m, dl);
+    int r = serial_cond_wait(&o->cv, &o->m, dl);
     return r == ETIMEDOUT;
 }
 static void write_remaining(uint32_t ptmo, struct timespec *dl, int have_dl) {
@@ -297,7 +316,7 @@ void hlen_sceKernelCancelEventFlag(CPU *c) {                 /* sceKernelCancelE
 static void kdelete_waited(KObj *o) {
     pthread_mutex_lock(&o->m);
     o->deleted = 1; pthread_cond_broadcast(&o->cv);
-    while (o->waiters) { pthread_mutex_unlock(&o->m); usleep(200); pthread_mutex_lock(&o->m); }
+    while (o->waiters) { pthread_mutex_unlock(&o->m); const int was = tls_serial_held; serial_release(); usleep(200); if (was) serial_acquire(); pthread_mutex_lock(&o->m); }
     pthread_mutex_unlock(&o->m);
     free(o->pipe); o->pipe = NULL;
     kfree(o);
@@ -465,7 +484,9 @@ static void *thread_tramp(void *arg) {
         argp = sp;
     }
     c->r[13] = sp; c->r[0] = o->arglen; c->r[1] = argp; c->r[14] = 0;
+    if (!strncmp(o->name, "SceFios", 7)) { tls_serial = 1; serial_acquire(); }
     call_indirect(c, o->entry);
+    serial_release();
     pthread_mutex_lock(&o->m); o->exit_status = c->r[0]; o->finished = 1; pthread_cond_broadcast(&o->cv); pthread_mutex_unlock(&o->m);
     return NULL;
 }
@@ -505,12 +526,13 @@ static void wait_end(CPU *c) {  /* (thid, stat*, timeout*) */
 void hlen_sceKernelWaitThreadEnd(CPU *c) { wait_end(c); }   /* sceKernelWaitThreadEnd */
 void hlen_sceKernelDeleteThread(CPU *c) {                  /* sceKernelDeleteThread */
     KObj *o = kget(c->r[0], K_THREAD); if (!o) { c->r[0] = ERR_UNKNOWN_UID; return; }
-    if (o->started) pthread_join(o->th, NULL);
+    if (o->started) { const int was = tls_serial_held; serial_release(); pthread_join(o->th, NULL); if (was) serial_acquire(); }
     free(o->cpu); kfree(o); c->r[0] = 0;
 }
 void hlen_sceKernelExitDeleteThread(CPU *c) {                  /* sceKernelExitDeleteThread(status) */
     KObj *o = &kobj[tls_tid];
     pthread_mutex_lock(&o->m); o->exit_status = c->r[0]; o->finished = 1; pthread_cond_broadcast(&o->cv); pthread_mutex_unlock(&o->m);
+    serial_release();
     pthread_exit(NULL);
 }
 void hlen_sceKernelGetThreadId(CPU *c) { c->r[0] = uid_of(tls_tid ? tls_tid : main_tid); }   /* sceKernelGetThreadId */
@@ -554,7 +576,7 @@ void hle_delay_report(double frames) {
 static void delay_thread(CPU *c) {
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
-    usleep(c->r[0] < DELAY_MIN_US ? DELAY_MIN_US : c->r[0]);
+    { const int was = tls_serial_held; serial_release(); usleep(c->r[0] < DELAY_MIN_US ? DELAY_MIN_US : c->r[0]); if (was) serial_acquire(); }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     __atomic_fetch_add(&hle_delay_ns, (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec)), __ATOMIC_RELAXED);
     __atomic_fetch_add(&hle_delay_calls, 1, __ATOMIC_RELAXED);
@@ -633,6 +655,7 @@ void hlen_nid_SceLibKernel_9F793F84(CPU *c) { c->r[0] = LD32(RECOMP_EBOOT_PROCES
 void hlen_sceKernelExitThread(CPU *c) {   /* sceKernelExitThread(status) */
     KObj *o = &kobj[tls_tid];
     pthread_mutex_lock(&o->m); o->exit_status = c->r[0]; o->finished = 1; pthread_cond_broadcast(&o->cv); pthread_mutex_unlock(&o->m);
+    serial_release();
     pthread_exit(NULL);
 }
 void hlen___stack_chk_fail(CPU *c) { (void)c; fprintf(stderr, "[guest] __stack_chk_fail\n"); abort(); }
@@ -709,7 +732,7 @@ void hlen_sceKernelSendSignal(CPU *c) {
 void hlen_sceKernelWaitSignal(CPU *c) {   /* (unk0, delay_us, timeout*) */
     ENSURE_MAIN();
     KObj *o = &kobj[tls_tid ? tls_tid : main_tid];
-    if (c->r[1]) usleep(c->r[1]);
+    if (c->r[1]) { const int was = tls_serial_held; serial_release(); usleep(c->r[1]); if (was) serial_acquire(); }
     struct timespec dl; int hd = 0, to = 0;
     pthread_mutex_lock(&o->m);
     while (!o->signal_pending && !to) to = timed_wait(o, c->r[2], &dl, &hd);
