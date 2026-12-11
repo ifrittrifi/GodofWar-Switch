@@ -130,8 +130,71 @@ static const uint32_t bink_list[3] = { 0, 0x812B92F0u, 0x832E1318u };
 #define SKIP_BUTTON 0x0008u   /* START (tombol + Switch) */
 static int guest_ptr_ok(uint32_t a) { return a >= 0x81000000u && a < 0xE0000000u; }
 
+/* ---- cheat regen health / magic (config.ini regen_health= / regen_magic=, persen dari maksimum tiap 1 detik).
+   Alamat dari kode game:
+     Kratos = [[G]+4], G = gow1 0x812A6FA4 (fn_810449FE), gow2 0x832CBAE4 (fn_83013E34, dengan cek NULL).
+     health = float [Kratos+H], max = [Kratos+H+4]; H = gow1 0x164, gow2 0x170. Penyetel health game
+       (gow1 fn_810357FC, gow2 fn_83035B52) menjepit health ke 0..[+H+4].
+     magic gow1 = float [0x812C2764+0x5C], max = float [0x812C27F4 + 0x14 + 4*u8[0x812C2764+0x77]]
+       (penambah orb fn_8104554A menjepit ke nilai itu).
+     magic gow2 = float [0x832EC198+0x60], max = s16 tabel[u8[0x832EC198+0x87]], tabel = T + ([T+4] >> 12) + 4,
+       T = [0x832CBA20] (penambah orb fn_830575B4).
+   Health 0 (mati) tidak dipulihkan. Dijalankan dari pembacaan tombol (thread game), paling banyak sekali per detik. */
+#ifdef __SWITCH__
+float switch_config_regen(int magic);   /* switch_setup.c */
+#else
+static float switch_config_regen(int magic) { const char *e = getenv(magic ? "GOW_REGEN_MAGIC" : "GOW_REGEN_HEALTH"); return e ? (float)atof(e) : 0.0f; }
+#endif
+static float ldf(uint32_t a) { float f; uint32_t v = LD32(a); memcpy(&f, &v, 4); return f; }
+static void stf(uint32_t a, float f) { uint32_t v; memcpy(&v, &f, 4); ST32(a, v); }
+static int gow_magic_addr(int g, uint32_t *cur, float *max) {
+    if (g == 1) {
+        *cur = 0x812C2764u + 0x5C;
+        *max = ldf(0x812C27F4u + 0x14 + 4u * MEM[0x812C2764u + 0x77]);
+        return 1;
+    }
+    const uint32_t t = LD32(0x832CBA20u);
+    if (!guest_ptr_ok(t)) return 0;
+    const uint32_t off = LD32(t + 4);
+    if (!off) return 0;
+    const uint32_t tbl = t + (uint32_t)((int32_t)off >> 12) + 4;
+    if (!guest_ptr_ok(tbl)) return 0;
+    *cur = 0x832EC198u + 0x60;
+    *max = (float)(int16_t)(MEM[tbl + 2u * MEM[0x832EC198u + 0x87]] | MEM[tbl + 2u * MEM[0x832EC198u + 0x87] + 1] << 8);
+    return 1;
+}
+static void gow_cheat_tick(void) {
+    const int g = rt_program_id;
+    if (g != 1 && g != 2) return;
+    static float hp, mp; static int loaded;
+    if (!loaded) {
+        loaded = 1; hp = switch_config_regen(0); mp = switch_config_regen(1);
+        if (hp > 0 || mp > 0) fprintf(stderr, "[cheat] regen health %.1f%%, magic %.1f%% dari maksimum tiap 1 detik\n", hp, mp);
+    }
+    if (hp <= 0 && mp <= 0) return;
+    static struct timespec last;
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    if (last.tv_sec && (now.tv_sec - last.tv_sec) * 1000000000LL + (now.tv_nsec - last.tv_nsec) < 1000000000LL) return;
+    last = now;
+    const uint32_t owner = LD32(g == 1 ? 0x812A6FA4u : 0x832CBAE4u);
+    if (!guest_ptr_ok(owner)) return;
+    const uint32_t kratos = LD32(owner + 4);
+    if (!guest_ptr_ok(kratos)) return;
+    const uint32_t h = kratos + (g == 1 ? 0x164u : 0x170u);
+    if (hp > 0) {
+        const float cur = ldf(h), max = ldf(h + 4);
+        if (cur > 0 && max > 0 && cur < max) stf(h, cur + max * hp / 100.0f < max ? cur + max * hp / 100.0f : max);
+    }
+    uint32_t ma; float mmax;
+    if (mp > 0 && ldf(h) > 0 && gow_magic_addr(g, &ma, &mmax) && mmax > 0) {
+        const float cur = ldf(ma);
+        if (cur >= 0 && cur < mmax) stf(ma, cur + mmax * mp / 100.0f < mmax ? cur + mmax * mp / 100.0f : mmax);
+    }
+}
+
 /* dipanggil hle_sys.c setiap pembacaan tombol; mengembalikan tombol yang disembunyikan dari game */
 uint32_t gow_video_skip_poll(uint32_t buttons) {
+    gow_cheat_tick();
     static uint32_t prev;
     const uint32_t pressed = buttons & ~prev; prev = buttons;
     const int g = rt_program_id;

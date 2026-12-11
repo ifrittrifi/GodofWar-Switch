@@ -60,8 +60,8 @@ const char *switch_next_program(void) {
    kegunaan. 1/0 dan on/off dari berkas lama tetap dibaca. Berkas ditulis ulang bila belum ada, ada kunci yang
    kurang, atau masih memakai format atau susunan lama; nilai yang sudah diatur dipertahankan.
    Baris di berkas harus tetap lebih pendek dari penampung baris load_config (128). */
-enum { DISPLAY, PERFORMANCE, DIAGNOSTICS, GROUP_COUNT };
-static const char *const group_title[GROUP_COUNT] = { "DISPLAY", "PERFORMANCE", "DIAGNOSTICS (biarkan false saat bermain biasa)" };
+enum { DISPLAY, PERFORMANCE, CHEATS, DIAGNOSTICS, GROUP_COUNT };
+static const char *const group_title[GROUP_COUNT] = { "DISPLAY", "PERFORMANCE", "CHEATS", "DIAGNOSTICS (biarkan false saat bermain biasa)" };
 /* urutan tabel = urutan di berkas; entri satu kelompok harus berurutan */
 static struct { const char *key; int value, group; const char *note; } config[] = {
     { "menu_awal", 1, DISPLAY, "true = menu pilih game (God of War / God of War II / launcher Vita) saat aplikasi dibuka" },
@@ -90,6 +90,10 @@ int switch_config(const char *key) {
     return 0;
 }
 float switch_config_resolution(void) { return resolution; }
+/* cheat regen: persen dari health/magic maksimum yang ditambahkan tiap 1 detik; 0 = mati, 0.1 sampai 100.0 */
+static float regen[2];
+static const char *const regen_key[2] = { "regen_health", "regen_magic" };
+float switch_config_regen(int magic) { return regen[magic != 0]; }
 
 /* -1 = tidak dikenali */
 static int parse_bool(const char *text) {
@@ -108,6 +112,10 @@ static void write_config(void) {
             fprintf(f, "# resolusi render 1.0 sampai 5.0 (kelipatan 0.25); 1.0 = 960x544, makin besar makin berat\n");
             fprintf(f, "resolution=%.2f\n", resolution);
         }
+        if (group == CHEATS) {
+            fprintf(f, "# regen health / magic tiap 1 detik, dalam persen dari nilai maksimum: 0.1 sampai 100.0; 0.0 = mati\n");
+            for (int i = 0; i < 2; i++) fprintf(f, "%s=%.1f\n", regen_key[i], regen[i]);
+        }
         for (unsigned i = 0; i < CONFIG_COUNT; i++)
             if (config[i].group == group) fprintf(f, "# %s\n%s=%s\n", config[i].note, config[i].key, config[i].value ? "true" : "false");
     }
@@ -116,12 +124,24 @@ static void write_config(void) {
 
 static void load_config(void) {
     unsigned char seen[CONFIG_COUNT] = { 0 };
-    int seen_resolution = 0, old_format = 0;
+    int seen_resolution = 0, old_format = 0, seen_regen[2] = { 0, 0 };
     FILE *f = fopen(BASE "/config.ini", "r");
     if (f) {
         char line[128], key[64], text[16];
         while (fgets(line, sizeof line, f)) {
             if (sscanf(line, " %63[a-z0-9_] = %15[A-Za-z0-9.,]", key, text) != 2) continue;
+            if (!strcmp(key, regen_key[0]) || !strcmp(key, regen_key[1])) {
+                const int k = !strcmp(key, regen_key[1]);
+                for (char *p = text; *p; p++) if (*p == ',') *p = '.';
+                char *end = text;
+                float v = strtof(text, &end);
+                seen_regen[k] = 1;
+                if (end == text || *end || !(v == v) || v < 0) { fprintf(stderr, "[config] %s=%s tidak dikenali, memakai 0.0 (mati)\n", key, text); v = 0; }
+                if (v > 0 && v < 0.1f) v = 0.1f;
+                if (v > 100.0f) v = 100.0f;
+                regen[k] = v;
+                continue;
+            }
             if (!strcmp(key, "resolution")) {
                 for (char *p = text; *p; p++) if (*p == ',') *p = '.';
                 char *end = text;
@@ -146,11 +166,12 @@ static void load_config(void) {
         }
         fclose(f);
     }
-    int incomplete = !seen_resolution;
+    int incomplete = !seen_resolution || !seen_regen[0] || !seen_regen[1];
     for (unsigned i = 0; i < CONFIG_COUNT; i++) incomplete |= !seen[i];
     if (!f || incomplete || old_format) write_config();
     for (unsigned i = 0; i < CONFIG_COUNT; i++) fprintf(stderr, "[config] %s=%s\n", config[i].key, config[i].value ? "true" : "false");
     fprintf(stderr, "[config] resolution=%.2f\n", resolution);
+    for (int i = 0; i < 2; i++) fprintf(stderr, "[config] %s=%.1f\n", regen_key[i], regen[i]);
 }
 
 /* Hanya memori (EMC) yang dinaikkan; CPU/GPU tetap. Sesi dibiarkan terbuka sampai proses selesai. */
