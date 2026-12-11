@@ -6,6 +6,7 @@
 #include "hle/guest_heap.h"
 #ifdef __SWITCH__
 #include <switch.h>
+#include <unistd.h>
 void switch_setup(void);
 #else
 #include <unistd.h>
@@ -49,7 +50,10 @@ int rt_exec_program(const char *path) {
     static char args[768];
     snprintf(args, sizeof args, "\"%s\" %s", self_path, recomp_modules[i].image);
     envSetNextLoad(self_path, args);
-    exit(0);
+    /* _exit, bukan exit: destruktor statis (std::thread renderer/vblank yang masih jalan) memanggil std::terminate,
+       dan atexit menunggu thread lain. _exit langsung ke __libnx_exit (layanan ditutup, kembali ke hbloader). */
+    fflush(NULL);
+    _exit(0);
 #else
     if (!self_path) return -2;
     execl("/proc/self/exe", self_path, recomp_modules[i].image, (char *)NULL);

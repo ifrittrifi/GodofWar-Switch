@@ -39,8 +39,8 @@ void hlen_sceKernelIsPSVitaTV(CPU *c) { RET(0); }
 /* sceKernelPowerTick(type): mencegah layar mati otomatis; tidak berlaku di Switch */
 void hlen_sceKernelPowerTick(CPU *c) { RET(0); }
 void hlen_sceKernelGetProcessId(CPU *c) { RET(0x10005u); }   /* [belum pasti] nilai UID; hanya diteruskan ke fios overlay */
-void hlen_sceKernelExitProcess(CPU *c) { fprintf(stderr, "[guest] ExitProcess(%d)\n", (int32_t)c->r[0]); fflush(stderr); exit((int)c->r[0]); }
-void hlen_sceKernelCallModuleExit(CPU *c) { fprintf(stderr, "[guest] CallModuleExit(%d)\n", (int32_t)c->r[0]); fflush(stderr); exit((int)c->r[0]); }
+void hlen_sceKernelExitProcess(CPU *c) { fprintf(stderr, "[guest] ExitProcess(%d)\n", (int32_t)c->r[0]); fflush(NULL); _exit((int)c->r[0]); }
+void hlen_sceKernelCallModuleExit(CPU *c) { fprintf(stderr, "[guest] CallModuleExit(%d)\n", (int32_t)c->r[0]); fflush(NULL); _exit((int)c->r[0]); }
 /* thread: pengecualian VFP tidak dipakai; afinitas = semua core user (SCE_KERNEL_CPU_MASK_USER_ALL 0x70000) */
 void hlen_sceKernelChangeThreadVfpException(CPU *c) { RET(0); }
 void hlen_sceKernelGetThreadCpuAffinityMask2(CPU *c) { RET(0x70000u); }

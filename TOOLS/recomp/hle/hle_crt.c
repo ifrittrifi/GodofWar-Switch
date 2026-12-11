@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <unistd.h>
 static int trace_heap(void) { static int t = -1; if (__builtin_expect(t < 0, 0)) t = getenv("SENRAN_TRACE_HEAP") != NULL; return t; }   /* getenv sekali saja */
 
 GHeap g_heap;
@@ -50,7 +51,7 @@ void hlen___aeabi_atexit(CPU *c) { reg_atexit(c, A1, A0, A2); }                /
 /* guard statis ABI ARM: bit0 kata guard = sudah diinisialisasi */
 void hlen___cxa_guard_acquire(CPU *c) { A0 = (LD32(A0) & 1) ? 0 : 1; }               /* __cxa_guard_acquire */
 void hlen___cxa_guard_release(CPU *c) { ST32(A0, 1); }                              /* __cxa_guard_release */
-void hlen_exit(CPU *c) { fprintf(stderr, "[guest] exit(%d)\n", (int32_t)A0); exit((int)A0); }  /* exit */
+void hlen_exit(CPU *c) { fprintf(stderr, "[guest] exit(%d)\n", (int32_t)A0); fflush(NULL); _exit((int)A0); }   /* _exit: destruktor std::thread yang masih jalan memanggil terminate */  /* exit */
 void hlen_abort(CPU *c) { (void)c; fprintf(stderr, "[guest] abort()\n"); abort(); }            /* abort */
 
 /* ---- heap */
