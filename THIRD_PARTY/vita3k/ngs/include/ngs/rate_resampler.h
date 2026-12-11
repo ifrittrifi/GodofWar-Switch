@@ -19,30 +19,34 @@
 
 #include <ngs/system.h>
 
-struct SwrContext;
-
 namespace ngs {
 
+// Penyesuai laju stereo dengan interpolasi linear dan fase yang tersimpan (port GoW Switch).
+// Menggantikan libswresample: SCREAM (GoW) sering mengubah pitch suara; dengan swr setiap perubahan membangun ulang
+// SwrContext + memutar ulang riwayat (mahal di thread audio) dan riwayat ADPCM/resampler direset (letupan/kresek).
+// Di sini perubahan laju hanya mengganti langkah fase, tanpa membangun ulang dan tanpa celah.
 struct StereoRateResamplerLogicalState {
-    PCMFrameQueue input_history;
+    double phase = 0.0;          // posisi baca, dalam frame masukan, relatif ke frame "last"
+    float last[2] = { 0.f, 0.f }; // frame masukan terakhir dari panggilan sebelumnya
+    bool have_last = false;
     bool needs_reset = false;
 
     void clear() {
-        input_history.clear();
+        phase = 0.0;
+        have_last = false;
         needs_reset = false;
     }
 
     void reset() {
-        input_history.clear();
+        phase = 0.0;
+        have_last = false;
         needs_reset = true;
     }
 };
 
 struct StereoRateResamplerRuntimeState {
-    SwrContext *context = nullptr;
     int source_rate = 0;
     int dest_rate = 0;
-    std::vector<uint8_t> scratch_buffer;
 };
 
 void destroy_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime);

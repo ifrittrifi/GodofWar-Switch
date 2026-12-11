@@ -477,12 +477,12 @@ static pthread_t main_pthread;
 void hle_thread_attach_main(CPU *c) { ENSURE_MAIN(); tls_cpu = c; tls_tid = main_tid; kobj[main_tid].cpu = c; main_pthread = pthread_self(); }
 
 #ifdef __SWITCH__
-void switch_spread_thread(const char *role, int preferred);   /* switch_setup.c */
+void switch_place_guest_thread(const char *name);   /* switch_setup.c: inti + prioritas per nama thread */
 #endif
 static void *thread_tramp(void *arg) {
     KObj *o = arg;
 #ifdef __SWITCH__
-    switch_spread_thread(o->name, 2);
+    switch_place_guest_thread(o->name);
 #endif
     CPU *c = calloc(1, sizeof(CPU));
     o->cpu = c; tls_cpu = c; tls_tid = (int)(o - kobj);

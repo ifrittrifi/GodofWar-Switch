@@ -52,7 +52,7 @@ static void *mixer(void *arg) {
     }
     svcSetThreadPriority(CUR_THREAD_HANDLE, AUDIO_PRIO);
     extern void switch_spread_thread(const char *role, int preferred);
-    switch_spread_thread("mixer audio", 2);
+    switch_spread_thread("mixer audio", 0);   /* bersama thread audio guest (switch_place_guest_thread) */
     unsigned played = 0, reported = 0;
     for (;;) {
         if (!(++played % 470) && underruns != reported) {   /* ±10 detik */

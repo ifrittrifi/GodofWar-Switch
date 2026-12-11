@@ -36,7 +36,7 @@ static void draw(int sel) {
     printf("\n  God of War: Collection\n\n");
     for (int i = 0; i < ITEMS; i++) printf("  %s %s\n\n", i == sel ? ">" : " ", item[i].label);
     printf("\n  Atas/Bawah = pilih   A = mulai   + = keluar\n");
-    printf("  Saat film (cutscene) berjalan: tombol - = lewati film\n");
+    printf("  Saat film (cutscene) berjalan: tombol + = lewati film\n");
     printf("  Menu ini bisa dimatikan di config.ini (menu_awal=false)\n");
     consoleUpdate(NULL);
 }

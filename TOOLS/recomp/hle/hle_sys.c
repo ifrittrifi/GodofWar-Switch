@@ -88,5 +88,15 @@ void hlen_sceMotionStartSampling(CPU *c) { c->r[0] = 0; }
 void hlen_sceMotionStopSampling(CPU *c) { c->r[0] = 0; }
 void hlen_sceMotionGetState(CPU *c) { memset(MEM + c->r[0], 0, 0xF8); c->r[0] = 0; }
 
-void hlen_sceCtrlReadBufferPositive2(CPU *c) { hlen_sceCtrlReadBufferPositive(c); }
+/* Positive2 (fungsi ext): tombol L/R Vita dilaporkan sebagai L1/R1 (0x400/0x800). Bukti: pembaca input gow1
+   fn_81108EEC / gow2 (setelah 0x8313B520) di jalur non-PS TV hanya memakai 0x400/0x800 untuk L/R; 0x100/0x200
+   (L2/R2) hanya dipakai bila sceKernelIsPSVitaTV != 0. */
+void hlen_sceCtrlReadBufferPositive2(CPU *c) {
+    const uint32_t p = c->r[1];
+    hlen_sceCtrlReadBufferPositive(c);
+    for (uint32_t i = 0; i < c->r[0]; i++) {
+        const uint32_t d = p + 0x20u * i, b = LD32(d + 8);
+        ST32(d + 8, (b & ~0x300u) | ((b & 0x100u) << 2) | ((b & 0x200u) << 2));
+    }
+}
 void hlen_sceCtrlGetWirelessControllerInfo(CPU *c) { memset(MEM + c->r[0], 0, 16); c->r[0] = 0; } /* tidak ada kontroler nirkabel */

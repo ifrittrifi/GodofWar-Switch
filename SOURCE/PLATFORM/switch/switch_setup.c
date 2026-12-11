@@ -82,16 +82,6 @@ static struct { const char *key; int value, group; const char *note; } config[] 
 #define RESOLUSI_MAKS 5.0f
 static float resolution = 1.5f;   /* pengali resolusi render, kelipatan 0,25 (seperti Vita3K) */
 
-/* tombol Vita yang dikirim ZL dan ZR (konstanta psp2common/ctrl.h); "none" = tidak ada.
-   Belum ada bawaan khusus GoW: wilayah layar sentuh yang dipakai game (gow1 fn_81108CAA) belum dipetakan. */
-static const struct { const char *name; unsigned mask; } vita_button[] = {
-    { "none", 0 }, { "l", 0x0100 }, { "r", 0x0200 }, { "triangle", 0x1000 }, { "circle", 0x2000 }, { "cross", 0x4000 }, { "square", 0x8000 },
-    { "select", 0x0001 }, { "start", 0x0008 } };
-#define BUTTON_COUNT (sizeof vita_button / sizeof vita_button[0])
-static unsigned trigger_button[2] = { 0, 0 };   /* indeks vita_button untuk ZL, ZR */
-static const char *const trigger_key[2] = { "zl", "zr" };
-unsigned switch_config_trigger(int right) { return vita_button[trigger_button[right != 0]].mask; }
-
 /* perbaikan tampilan yang selalu aktif dan tidak ada di config.ini */
 int switch_config(const char *key) {
     if (!strcmp(key, "aim_fix") || !strcmp(key, "shadow_edge_fix")) return 1;
@@ -121,28 +111,17 @@ static void write_config(void) {
         for (unsigned i = 0; i < CONFIG_COUNT; i++)
             if (config[i].group == group) fprintf(f, "# %s\n%s=%s\n", config[i].note, config[i].key, config[i].value ? "true" : "false");
     }
-    fprintf(f, "\n# ===== CONTROLS =====\n# ZL dan ZR: none, l, r, triangle, circle, cross, square, select, atau start\n");
-    for (int i = 0; i < 2; i++) fprintf(f, "%s=%s\n", trigger_key[i], vita_button[trigger_button[i]].name);
     fclose(f);
 }
 
 static void load_config(void) {
     unsigned char seen[CONFIG_COUNT] = { 0 };
-    int seen_resolution = 0, old_format = 0, seen_trigger[2] = { 0, 0 };
+    int seen_resolution = 0, old_format = 0;
     FILE *f = fopen(BASE "/config.ini", "r");
     if (f) {
         char line[128], key[64], text[16];
         while (fgets(line, sizeof line, f)) {
             if (sscanf(line, " %63[a-z0-9_] = %15[A-Za-z0-9.,]", key, text) != 2) continue;
-            if (!strcmp(key, "zl") || !strcmp(key, "zr")) {
-                const int side = key[1] == 'r';
-                unsigned i = 0;
-                while (i < BUTTON_COUNT && strcasecmp(text, vita_button[i].name)) i++;
-                seen_trigger[side] = 1;
-                if (i < BUTTON_COUNT) trigger_button[side] = i;
-                else fprintf(stderr, "[config] %s=%s tidak dikenali, memakai bawaan\n", key, text);
-                continue;
-            }
             if (!strcmp(key, "resolution")) {
                 for (char *p = text; *p; p++) if (*p == ',') *p = '.';
                 char *end = text;
@@ -167,12 +146,11 @@ static void load_config(void) {
         }
         fclose(f);
     }
-    int incomplete = !seen_resolution || !seen_trigger[0] || !seen_trigger[1];
+    int incomplete = !seen_resolution;
     for (unsigned i = 0; i < CONFIG_COUNT; i++) incomplete |= !seen[i];
     if (!f || incomplete || old_format) write_config();
     for (unsigned i = 0; i < CONFIG_COUNT; i++) fprintf(stderr, "[config] %s=%s\n", config[i].key, config[i].value ? "true" : "false");
     fprintf(stderr, "[config] resolution=%.2f\n", resolution);
-    for (int i = 0; i < 2; i++) fprintf(stderr, "[config] %s=%s\n", trigger_key[i], vita_button[trigger_button[i]].name);
 }
 
 /* Hanya memori (EMC) yang dinaikkan; CPU/GPU tetap. Sesi dibiarkan terbuka sampai proses selesai. */
@@ -545,6 +523,25 @@ void switch_spread_thread(const char *role, int preferred) {
         role, core, (unsigned long long)mask, prio, (unsigned long long)allowed,
         off ? "tidak diubah, diminta" : "dipindah ke", preferred, rc);
     track_thread(role);
+}
+
+/* Penempatan thread guest GoW (diukur dari log [cpu] gow2 saat bermain, % satu inti):
+     utama (inti 0) 42%, renderer Vulkan (inti 1) 54%, Render 48%, audio_out_thread (NGS) 47%, Particle Thread 10%.
+   Sebelumnya semua thread guest ke inti 2: Render + audio_out_thread + Particle > 100% di satu inti -> antrean audio
+   kehabisan (suara kresek) dan frame telat melewati vblank (20 fps). Sekarang:
+     inti 0: utama + thread audio (prioritas lebih tinggi, kerjanya periodik dan ber-buffer)
+     inti 1: renderer + Particle Thread
+     inti 2: Render + FIOS/IO dan thread ringan lain.
+   Mask tetap inti 0-2 sehingga kernel masih bisa memindahkan thread ke inti yang menganggur. */
+#define GUEST_AUDIO_PRIO 0x2B   /* sama dengan mixer audio, di atas utama (0x2C) */
+void switch_place_guest_thread(const char *name) {
+    static const char *const audio[] = { "audio_out_thread", "SndStreamThread", "RADSS Thread", "Bink Snd" };
+    int core = 2, audio_thread = 0;
+    for (unsigned i = 0; i < sizeof audio / sizeof *audio; i++) if (!strcmp(name, audio[i])) audio_thread = 1;
+    if (audio_thread) core = 0;
+    else if (!strcmp(name, "Particle Thread")) core = 1;
+    if (audio_thread) svcSetThreadPriority(CUR_THREAD_HANDLE, GUEST_AUDIO_PRIO);
+    switch_spread_thread(name, core);
 }
 
 #ifdef SENRAN_VULKAN

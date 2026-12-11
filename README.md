@@ -23,7 +23,7 @@ dijalankan dalam satu kali jalan. Pilihan terakhir diingat di `pilihan_menu.txt`
 `menu_awal=false` di `config.ini`. Bila memakai launcher Vita, `sceAppMgrLoadExec("app0:GOW1.self")` menyimpan
 pilihan ke `program_berikutnya.txt` lalu aplikasi ditutup; saat dibuka lagi game itu langsung berjalan.
 
-Saat film (cutscene Bink) berjalan, tombol **−** melewati film (game memakai jalur selesai film normalnya).
+Saat film (cutscene Bink) berjalan, tombol **+** melewati film (game memakai jalur selesai film normalnya).
 
 ## Build (GitHub Actions, repository harus privat)
 `dump/PCSA00126boot.zip` berisi modul terdekripsi milik pengguna. Workflow `godofwar-nro` menghasilkan artifact

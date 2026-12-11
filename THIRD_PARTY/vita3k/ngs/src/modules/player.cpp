@@ -82,13 +82,10 @@ void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
         }
     }
 
-    // if playback scaling changed, reset the rate resampler
-    if (old_params->playback_frequency != new_params->playback_frequency || old_params->playback_scalar != new_params->playback_scalar) {
-        ADPCMHistory hist_empty{};
-        std::fill_n(logical->adpcm_history, SCE_NGS_PLAYER_MAX_PCM_CHANNELS, hist_empty);
-
-        logical->rate_resampler.reset();
-    }
+    // Port GoW: perubahan laju tidak lagi mereset riwayat ADPCM dan penyesuai laju. Riwayat ADPCM adalah keadaan
+    // dekoder data yang sama (tidak bergantung laju), dan penyesuai laju linear meneruskan fasenya; reset di sini
+    // membuat letupan tiap kali SCREAM mengubah pitch.
+    (void)logical;
 }
 
 void PlayerModule::set_default_preset(const MemState &mem, ModuleData &data) {
