@@ -217,6 +217,41 @@ static void gow_unlock_tick(int g) {
         if ((int32_t)LD32(hud + 0x158) < 7) ST32(hud + 0x158, 7);         /* ChallengeUnlocked */
     }
 }
+/* ---- log_lompat (diagnosa): data lompat ganda belum ditemukan dari kode (animasi lompat dipilih dari data gerak).
+   Setiap pembacaan tombol, isi objek Kratos 0x1000 byte dibandingkan dengan pembacaan sebelumnya; selama 60 bacaan
+   setelah tombol lompat (silang Vita 0x4000 = B Switch) ditekan, kata 32-bit yang berubah dan tampak seperti hitungan
+   kecil (-64..64) atau bendera (beda 1-2 bit, bukan float) dicatat sebagai [lompat]. */
+static void gow_jump_log(int g, uint32_t buttons) {
+    static int on = -1;
+    if (on < 0) { on = switch_config("log_lompat"); if (on) fprintf(stderr, "[lompat] pencatat aktif: lompat biasa, lompat ganda, lalu mendarat\n"); }
+    if (!on) return;
+    enum { SZ = 0x1000 };
+    static uint32_t prev[SZ / 4], base; static int after = -1, presses, lines; static uint32_t last_btn;
+    const uint32_t owner = LD32(g == 1 ? 0x812A6FA4u : 0x832CBAE4u);
+    if (!guest_ptr_ok(owner)) return;
+    const uint32_t k = LD32(owner + 4);
+    if (!guest_ptr_ok(k) || !guest_ptr_ok(k + SZ)) return;
+    const int pressed = (buttons & 0x4000) && !(last_btn & 0x4000); last_btn = buttons;
+    if (pressed) { presses++; after = 0; lines = 0; fprintf(stderr, "[lompat] tekan #%d (objek 0x%08X)\n", presses, k); }
+    if (k == base && after >= 0 && after < 60) {
+        for (uint32_t i = 0; i < SZ / 4 && lines < 60; i++) {
+            const uint32_t now = LD32(k + 4 * i), old = prev[i];
+            if (now == old) continue;
+            const int small = (int32_t)now >= -64 && (int32_t)now <= 64 && (int32_t)old >= -64 && (int32_t)old <= 64;
+            const uint32_t x = now ^ old;
+            const unsigned en = now >> 23 & 0xFF, eo = old >> 23 & 0xFF;
+            const int floaty = (en > 0x60 && en < 0x90) || (eo > 0x60 && eo < 0x90);
+            const int flag = __builtin_popcount(x) <= 2 && !floaty;
+            if (small || flag) {
+                fprintf(stderr, "[lompat] #%d +%d +0x%03X: 0x%08X -> 0x%08X\n", presses, after, 4 * i, old, now);
+                lines++;
+            }
+        }
+    }
+    if (after >= 0 && ++after >= 60) after = -1;
+    base = k;
+    for (uint32_t i = 0; i < SZ / 4; i++) prev[i] = LD32(k + 4 * i);
+}
 static void gow_cheat_tick(void) {
     const int g = rt_program_id;
     if (g != 1 && g != 2) return;
@@ -258,6 +293,7 @@ static void gow_cheat_tick(void) {
 /* dipanggil hle_sys.c setiap pembacaan tombol; mengembalikan tombol yang disembunyikan dari game */
 uint32_t gow_video_skip_poll(uint32_t buttons) {
     gow_cheat_tick();
+    if (rt_program_id == 1 || rt_program_id == 2) gow_jump_log(rt_program_id, buttons);
     static uint32_t prev;
     const uint32_t pressed = buttons & ~prev; prev = buttons;
     const int g = rt_program_id;
