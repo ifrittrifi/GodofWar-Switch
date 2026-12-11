@@ -8,6 +8,9 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <reent.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/iosupport.h>
 
 #define BASE "sdmc:/switch/GodofWar-Switch"
 
@@ -462,7 +465,11 @@ static void stall_watch(void *arg) {
             last = now; quiet = 0;
             continue;
         }
-        if (!now || ++quiet != STALL_SECONDS || dumps >= 3) continue;   /* belum ada frame: masih memuat */
+        if (!now) {   /* belum ada frame sama sekali: setelah 30 detik tulis posisi thread sekali (layar hitam saat startup) */
+            if (++quiet == 30) { fprintf(stderr, "[macet] belum ada frame setelah 30 detik\n"); stall_dump(); }
+            continue;
+        }
+        if (++quiet != STALL_SECONDS || dumps >= 3) continue;
         dumps++;
         fprintf(stderr, "[macet] tidak ada frame baru selama %u detik (frame terakhir %u)\n", quiet, now);
         stall_dump();
@@ -509,6 +516,36 @@ void switch_spread_thread(const char *role, int preferred) {
 u32 __nx_applet_type = AppletType_Application;   /* NVK memerlukan jenis aplikasi (syarat driver NVK) */
 #endif
 
+
+/* Perangkat "log:" — semua tulisan ke log lewat satu kunci.
+   newlib memberi tiap thread FILE stderr sendiri (semuanya ke fd 2) tanpa kunci bersama; tulisan serentak ke sdmc
+   saling menimpa posisi berkas: teks hilang dan celah berisi isi lama kartu SD (potongan "sampah" di log).
+   freopen("log:") memasang perangkat ini di fd 2, jadi stderr semua thread melewati log_write. */
+static int log_fd = -1;
+static Mutex log_lock;
+static int log_open(struct _reent *r, void *fs, const char *path, int flags, int mode) {
+    (void)fs; (void)path; (void)flags; (void)mode;
+    if (log_fd < 0) { r->_errno = EIO; return -1; }
+    return 0;
+}
+static int log_close(struct _reent *r, void *fd) { (void)r; (void)fd; return 0; }
+static ssize_t log_write(struct _reent *r, void *fd, const char *ptr, size_t len) {
+    (void)r; (void)fd;
+    mutexLock(&log_lock);
+    size_t done = 0;
+    while (done < len) { const ssize_t n = write(log_fd, ptr + done, len - done); if (n <= 0) break; done += (size_t)n; }
+    mutexUnlock(&log_lock);
+    return (ssize_t)len;
+}
+static const devoptab_t log_dev = { .name = "log", .structSize = sizeof(int), .open_r = log_open, .close_r = log_close, .write_r = log_write };
+static void log_setup(int append) {
+    log_fd = open(BASE "/GodofWar-Switch.log", O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+    if (log_fd < 0) return;
+    if (append) lseek(log_fd, 0, SEEK_END);
+    AddDevice(&log_dev);
+    if (freopen("log:", "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+}
+
 void switch_setup(void) {
     mkdir("sdmc:/switch", 0777); mkdir(BASE, 0777); mkdir(BASE "/cache", 0777); mkdir(BASE "/cache/data", 0777);
     mkdir(BASE "/savedata", 0777); mkdir(BASE "/addcont", 0777);
@@ -518,10 +555,7 @@ void switch_setup(void) {
         if (stat(BASE "/shaders", &st) != 0 && stat(BASE "/cache/shaders", &st) == 0) rename(BASE "/cache/shaders", BASE "/shaders");
         mkdir(BASE "/shaders", 0777);
     }
-    /* log ditambah (bukan ditimpa) saat proses dimuat ulang oleh sceAppMgrLoadExec (launcher → GOW1/GOW2) */
-    /* Log hanya lewat stderr (satu pegangan berkas). stdout tidak diarahkan ke log: freopen/dup2 kedua ke berkas yang sama
-       membuat dua posisi tulis di sdmc yang saling menimpa. Gagal membuka log tidak menghentikan persiapan lainnya. */
-    if (freopen(BASE "/GodofWar-Switch.log", getenv("GOW_LOG_APPEND") ? "a" : "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    log_setup(getenv("GOW_LOG_APPEND") != NULL);   /* log ditambah saat dimuat ulang oleh sceAppMgrLoadExec */
     romfsInit();
     atexit(close_all);
     setenv("SENRAN_GAME_ROOT", BASE "/PCSA00126", 1);   /* app0: — aset game + modul .elf */

@@ -117,6 +117,9 @@ int rt_load_image_checked(const char *path, uint32_t expect_vaddr) {
 #else
         MEM = mmap(NULL, 1ull << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
         if (MEM == MAP_FAILED) { MEM = NULL; return -1; }
+        /* seperti di Switch: alamat guest di luar jendela modul/heap/stack tidak boleh diakses (di Switch itu memori host) */
+        mprotect(MEM, GUEST_WINDOW_LOW, PROT_NONE);
+        mprotect(MEM + GUEST_STACK_END, (1ull << 32) - GUEST_STACK_END, PROT_NONE);
 #endif
     }
     FILE *f = fopen(path, "rb"); if (!f) { fprintf(stderr, "tidak bisa membuka %s\n", path); return -1; }
