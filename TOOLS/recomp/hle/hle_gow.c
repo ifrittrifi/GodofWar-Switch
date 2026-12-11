@@ -67,8 +67,6 @@ void hlen_sceDbgAssertionHandler(CPU *c) {   /* (file, line, stop, component, ms
     RET(0);
 }
 
-/* ---- SceAudio: sisa sampel di port. Switch: audren memegang antrean sendiri, jadi dianggap habis [belum pasti] */
-void hlen_sceAudioOutGetRestSample(CPU *c) { RET(0); }
 
 /* ---- SceRtcUser (detik/tick sejak 0001-01-01, resolusi 1 µs — sama dengan sceRtcGetCurrentTick di hle_time.c) */
 #define RTC_EPOCH_US 62135596800000000ull   /* 0001-01-01 → 1970-01-01 dalam µs */
@@ -112,3 +110,54 @@ void hlen_sceFiosOverlayResolveWithRangeSync02(CPU *c) {
 /* fn_80200FEC: (2, path) → dibandingkan dengan 1; 0 = penjadwal bawaan [belum pasti] */
 void hlen_sceFiosOverlayGetRecommendedScheduler02(CPU *c) { RET(0); }
 void hlen_sceFiosOverlayThreadSetDisabled02(CPU *c) { RET(0); }
+
+/* ---- video Bink (cutscene): lewati + laporan
+   Pemutar film game (diperiksa dari disassembly):
+     gow1 objek 0x8143A938, fungsi per frame fn_810C7300; gow2 objek 0x83453250, fn_830F46BC.
+     [obj+0xF4] = handle Bink (0 = tidak ada film); [obj+0xF8] = hitung mundur selesai.
+     Saat frame terakhir ([bink+0xC] == [bink+0x8]) game menulis 4 ke [obj+0xF8]; tiap frame dikurangi 1 dan saat
+     menjadi 0 game menutup Bink (BinkClose gow2 fn_8317A90C) lalu mengirim pesan selesai ('SMPD', 0x1C).
+   Lewati = menulis 1 ke [obj+0xF8] bila film sedang jalan, sehingga game memakai jalur selesai normalnya sendiri.
+   Daftar Bink terbuka (kepala daftar, berikutnya di [bink+0xF4]): gow1 0x812B92F0, gow2 0x832E1318
+   (thread "Bink Snd" gow1 fn_8114248C / gow2 fn_8317AF48). */
+extern int rt_program_id;   /* main_boot.c */
+static const uint32_t movie_obj[3] = { 0, 0x8143A938u, 0x83453250u };
+static const uint32_t bink_list[3] = { 0, 0x812B92F0u, 0x832E1318u };
+#define SKIP_BUTTON 0x0001u   /* SELECT (tombol - Switch) */
+static int guest_ptr_ok(uint32_t a) { return a >= 0x81000000u && a < 0xE0000000u; }
+
+/* dipanggil hle_sys.c setiap pembacaan tombol; mengembalikan tombol yang disembunyikan dari game */
+uint32_t gow_video_skip_poll(uint32_t buttons) {
+    static uint32_t prev;
+    const uint32_t pressed = buttons & ~prev; prev = buttons;
+    const int g = rt_program_id;
+    if (g != 1 && g != 2) return 0;
+    const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
+    if (!bink) return 0;
+    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0) {
+        ST32(obj + 0xF8, 1);
+        fprintf(stderr, "[video] dilewati pada frame %u/%u\n", guest_ptr_ok(bink) ? LD32(bink + 0xC) : 0, guest_ptr_ok(bink) ? LD32(bink + 0x8) : 0);
+    }
+    return SKIP_BUTTON;   /* SELECT tidak diteruskan ke game selama film */
+}
+
+/* laporan berkala (dari hle_delay_report): laju frame Bink dibanding laju file, restart suara dan frame dilompati.
+   Medan Bink (dari fungsi Bink di gow2): +0x8 jumlah frame, +0xC frame sekarang, +0x14/+0x18 laju (frame = [0x18]/[0x14] detik
+   per hitungan fn_8317A5BC), +0x46C jumlah restart suara (fn_8317A6E2), +0x4C4 frame dilompati (fn_8317A5BC), +0x40 suara siap. */
+void gow_bink_report(void) {
+    const int g = rt_program_id;
+    if (g != 1 && g != 2) return;
+    static uint32_t last_bink, last_frame, last_restart, last_skip;
+    static struct timespec last_t;
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    const uint32_t bink = LD32(bink_list[g]);
+    if (!guest_ptr_ok(bink)) { last_bink = 0; return; }
+    const uint32_t frame = LD32(bink + 0xC), total = LD32(bink + 0x8), num = LD32(bink + 0x14), den = LD32(bink + 0x18);
+    const uint32_t restart = LD32(bink + 0x46C), skip = LD32(bink + 0x4C4), ready = LD32(bink + 0x40);
+    if (bink == last_bink) {
+        const double sec = (now.tv_sec - last_t.tv_sec) + (now.tv_nsec - last_t.tv_nsec) / 1e9;
+        fprintf(stderr, "[video] frame %u/%u | laju file %.2f fps, berjalan %.2f fps | restart suara +%u, frame dilompati +%u, suara-siap=%u\n",
+                frame, total, den ? (double)num / den : 0.0, sec > 0 ? (frame - last_frame) / sec : 0.0, restart - last_restart, skip - last_skip, ready);
+    } else fprintf(stderr, "[video] film baru: %u frame, laju %u/%u\n", total, num, den);
+    last_bink = bink; last_frame = frame; last_restart = restart; last_skip = skip; last_t = now;
+}

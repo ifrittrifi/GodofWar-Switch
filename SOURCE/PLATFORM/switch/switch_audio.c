@@ -114,3 +114,12 @@ int switch_audio_push(int port, const int16_t *src, uint32_t frames, uint32_t ch
     pthread_mutex_unlock(&lock);
     return 1;
 }
+
+/* sampel yang masih menunggu diputar di port (dalam frekuensi port), untuk sceAudioOutGetRestSample */
+uint32_t switch_audio_rest(int port, uint32_t freq) {
+    if (!ok || port < 0 || port >= PORTS) return 0;
+    pthread_mutex_lock(&lock);
+    const uint32_t n = q[port].wr - q[port].rd;
+    pthread_mutex_unlock(&lock);
+    return (uint32_t)((uint64_t)n * freq / 48000u);
+}

@@ -82,7 +82,18 @@ static pthread_mutex_t serial_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread int tls_serial;      /* thread ini ikut serialisasi */
 static __thread int tls_serial_held; /* sedang memegang serial_lock */
 static void serial_release(void) { if (tls_serial_held) { tls_serial_held = 0; pthread_mutex_unlock(&serial_lock); } }
-static void serial_acquire(void) { if (tls_serial && !tls_serial_held) { pthread_mutex_lock(&serial_lock); tls_serial_held = 1; } }
+static uint64_t serial_wait_ns, serial_wait_n;   /* waktu thread FIOS menunggu serial_lock (laporan berkala) */
+static void serial_acquire(void) {
+    if (!tls_serial || tls_serial_held) return;
+    if (pthread_mutex_trylock(&serial_lock)) {
+        struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
+        pthread_mutex_lock(&serial_lock);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        __atomic_fetch_add(&serial_wait_ns, (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec)), __ATOMIC_RELAXED);
+        __atomic_fetch_add(&serial_wait_n, 1, __ATOMIC_RELAXED);
+    }
+    tls_serial_held = 1;
+}
 /* tunggu cond dengan o->m terpegang: lepas serial_lock selama menunggu; ambil lagi tanpa memegang o->m (hindari buntu) */
 static int serial_cond_wait(pthread_cond_t *cv, pthread_mutex_t *m, const struct timespec *dl) {
     const int was = tls_serial_held;
@@ -560,6 +571,7 @@ static void delay_note(int tid, uint32_t lr, uint32_t sp, uint64_t ns) {
     pthread_mutex_unlock(&delay_mtx);
 }
 /* tulis lima pemanggil terbesar ke stderr lalu kosongkan; frames = jumlah frame pada jendela */
+void gow_bink_report(void);   /* hle_gow.c */
 void hle_delay_report(double frames) {
     pthread_mutex_lock(&delay_mtx);
     for (int k = 0; k < 10; k++) {
@@ -572,6 +584,9 @@ void hle_delay_report(double frames) {
     }
     memset(delay_tab, 0, sizeof delay_tab);
     pthread_mutex_unlock(&delay_mtx);
+    const uint64_t wn = __atomic_exchange_n(&serial_wait_ns, 0, __ATOMIC_RELAXED), wc = __atomic_exchange_n(&serial_wait_n, 0, __ATOMIC_RELAXED);
+    if (wc) fprintf(stderr, "[fios] thread FIOS menunggu giliran (serialisasi): %.2f ms/frame (%.1f kali/frame)\n", wn / 1e6 / frames, wc / frames);
+    gow_bink_report();
 }
 static void delay_thread(CPU *c) {
     struct timespec t0, t1;

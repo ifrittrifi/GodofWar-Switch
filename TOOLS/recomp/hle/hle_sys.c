@@ -25,18 +25,20 @@ static uint32_t ctrl_mode;
 void switch_input_poll(void);
 #endif
 void hlen_sceCtrlSetSamplingMode(CPU *c) { uint32_t prev = ctrl_mode; ctrl_mode = c->r[0]; c->r[0] = prev; }
+uint32_t gow_video_skip_poll(uint32_t buttons);   /* hle_gow.c: tombol lewati film */
 void hlen_sceCtrlReadBufferPositive(CPU *c) {   /* (port, SceCtrlData*, count) — SceCtrlData 0x20 byte */
     uint32_t p = c->r[1]; int n = (int)c->r[2];
 #ifdef __SWITCH__
     switch_input_poll();
 #endif
+    const uint32_t buttons = hle_input_state.buttons & ~gow_video_skip_poll(hle_input_state.buttons);
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     uint64_t us = (uint64_t)ts.tv_sec * 1000000u + ts.tv_nsec / 1000;
     for (int i = 0; i < n; i++) {
         uint32_t d = p + 0x20u * i;
         memset(MEM + d, 0, 0x20);
         ST32(d, (uint32_t)us); ST32(d + 4, (uint32_t)(us >> 32));
-        ST32(d + 8, hle_input_state.buttons);
+        ST32(d + 8, buttons);
         uint8_t digital = ctrl_mode == 0;   /* SCE_CTRL_MODE_DIGITAL: stick netral */
         MEM[d + 12] = digital ? 128 : hle_input_state.lx; MEM[d + 13] = digital ? 128 : hle_input_state.ly;
         MEM[d + 14] = digital ? 128 : hle_input_state.rx; MEM[d + 15] = digital ? 128 : hle_input_state.ry;

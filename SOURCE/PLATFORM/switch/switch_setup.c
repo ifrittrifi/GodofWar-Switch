@@ -43,6 +43,7 @@ void switch_set_next_program(const char *image) {
     FILE *f = fopen(BASE "/program_berikutnya.txt", "w");
     if (f) { fprintf(f, "%s\n", image); fclose(f); }
 }
+volatile int switch_menu_active;   /* switch_menu.c */
 const char *switch_next_program(void) {
     static char buf[64];
     FILE *f = fopen(BASE "/program_berikutnya.txt", "r");
@@ -63,6 +64,7 @@ enum { DISPLAY, PERFORMANCE, DIAGNOSTICS, GROUP_COUNT };
 static const char *const group_title[GROUP_COUNT] = { "DISPLAY", "PERFORMANCE", "DIAGNOSTICS (biarkan false saat bermain biasa)" };
 /* urutan tabel = urutan di berkas; entri satu kelompok harus berurutan */
 static struct { const char *key; int value, group; const char *note; } config[] = {
+    { "menu_awal", 1, DISPLAY, "true = menu pilih game (God of War / God of War II / launcher Vita) saat aplikasi dibuka" },
     { "fps_counter", 1, DISPLAY, "true = tampilkan FPS di kiri atas (angka hijau, kotak hitam)" },
     { "surface_sync", 0, DISPLAY, "true = salin hasil render ke memori game; hanya untuk resolution bulat" },
     { "zcull", 1, PERFORMANCE, "Vulkan: ZCULL (penolakan depth awal di GPU); false = kembali ke clear depth lewat transfer" },
@@ -497,6 +499,7 @@ static void stall_watch(void *arg) {
             last = now; quiet = 0;
             continue;
         }
+        if (switch_menu_active) continue;   /* menu awal sedang tampil */
         if (!now) {   /* belum ada frame sama sekali: setelah 30 detik tulis posisi thread sekali (layar hitam saat startup) */
             if (++quiet == 30) { fprintf(stderr, "[macet] belum ada frame setelah 30 detik\n"); stall_dump(); }
             continue;

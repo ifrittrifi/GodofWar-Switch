@@ -13,6 +13,7 @@
 void switch_audio_open(int port);
 void switch_audio_volume(int port, int flags, int left, int right);
 int switch_audio_push(int port, const int16_t *src, uint32_t frames, uint32_t ch, uint32_t freq);
+uint32_t switch_audio_rest(int port, uint32_t freq);
 #endif
 
 #define RET(v) do { c->r[0] = (uint32_t)(v); return; } while (0)
@@ -58,7 +59,9 @@ void hlen_sceAudioOutOpenPort(CPU *c) {   /* (type, len, freq, mode: 0 mono, 1 s
 #ifdef __SWITCH__
         switch_audio_open(i);
 #endif
-        fprintf(stderr, "[audio] port %d: tipe %u, %u sampel, %u Hz, %u kanal\n", i + 1, c->r[0], len, freq, p->ch);
+        static unsigned opened;
+        if (++opened <= 24 || !(opened % 200))   /* pemanggil (LR) untuk melacak buka-tutup berulang */
+            fprintf(stderr, "[audio] port %d: tipe %u, %u sampel, %u Hz, %u kanal (dari 0x%08X, buka ke-%u)\n", i + 1, c->r[0], len, freq, p->ch, c->r[14], opened);
         RET(i + 1);
     }
     pthread_mutex_unlock(&lock); RET(ERR_PORT_FULL);
@@ -68,6 +71,8 @@ void hlen_sceAudioOutReleasePort(CPU *c) {
     Port *p = get_port(c->r[0]);
     if (p) { wav_sync(p); if (p->wav) fclose(p->wav); p->wav = NULL; p->used = 0; }
     pthread_mutex_unlock(&lock);
+    static unsigned released;
+    if (p && (++released <= 24 || !(released % 200))) fprintf(stderr, "[audio] port %u dilepas (dari 0x%08X, ke-%u)\n", c->r[0], c->r[14], released);
     RET(p ? 0 : ERR_INVALID_PORT);
 }
 void hlen_sceAudioOutOutput(CPU *c) {     /* (port, buf): blok sampai buffer sebelumnya habis diputar; buf NULL = tunggu saja */
@@ -104,3 +109,26 @@ void hlen_sceAudioOutGetAdopt(CPU *c) { RET(1); }
 /* mikrofon tidak tersedia */
 void hlen_sceAudioInGetAdopt(CPU *c) { RET(0); }
 void hlen_sceAudioInGetStatus(CPU *c) { RET(0); }
+/* sceAudioOutGetRestSample(port): sampel yang belum diputar. Satu-satunya pemanggil, RADSS Bink (gow2 fn_8317B9CC,
+   "Ready"), menaikkan penghitung kehabisan [radss+0x3A] bila hasilnya 0. BINKSND Ready (fn_83177816) mengubahnya jadi
+   bendera kehabisan [snd+0x50], dan BinkNextFrame (fn_8317A6E2) lalu me-restart suara (SetSoundOnOff 0 lalu 1: port
+   ditutup-buka, [bink+0x46C]++), sementara BinkWait menahan video sampai suara siap lagi. Dengan stub yang selalu 0
+   restart terjadi tiap beberapa frame: film tanpa suara dan lambat. Nilai di sini = isi antrean port yang belum diputar. */
+void hlen_sceAudioOutGetRestSample(CPU *c) {
+    pthread_mutex_lock(&lock);
+    Port *p = get_port(c->r[0]);
+    if (!p) { pthread_mutex_unlock(&lock); RET(ERR_INVALID_PORT); }
+    const uint32_t freq = p->freq, len = p->len; const int idx = (int)(p - ports);
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    const uint64_t now = (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec, next = p->next_ns;
+    pthread_mutex_unlock(&lock);
+    uint32_t rest;
+#ifdef __SWITCH__
+    rest = switch_audio_rest(idx, freq);
+#else
+    (void)idx;
+    rest = next > now ? (uint32_t)((next - now) * freq / 1000000000u) : 0;
+#endif
+    (void)len;
+    RET(rest);
+}

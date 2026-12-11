@@ -10,6 +10,8 @@ void switch_setup(void);
 void switch_hard_exit(int code);
 void switch_set_next_program(const char *image);
 const char *switch_next_program(void);
+const char *switch_boot_menu(void);   /* switch_menu.c: NULL = pengguna keluar */
+int switch_config(const char *key);
 #else
 #include <unistd.h>
 #endif
@@ -24,6 +26,7 @@ int compat_gxm_init(void);
 void hle_thread_attach_main(CPU *c);
 
 uint32_t g_process_param;
+int rt_program_id = -1;   /* 0 launcher, 1 gow1, 2 gow2 (field prog recomp_modules) */
 static const char *self_path;
 
 /* indeks modul program untuk image "name" (tanpa folder, tanpa membedakan huruf besar; .self/.bin dianggap .elf) */
@@ -80,10 +83,15 @@ int main(int argc, char **argv) {
     const char *want = argc > 1 ? argv[1] : getenv("GOW_PROGRAM");
 #ifdef __SWITCH__
     if (!want) want = switch_next_program();   /* pilihan launcher dari sesi sebelumnya */
+    if (!want && switch_config("menu_awal")) {   /* pilih game langsung: tanpa tutup-buka ulang lewat launcher */
+        want = switch_boot_menu();
+        if (!want) rt_hard_exit(0);
+    }
 #endif
     int prog = want ? find_program(want) : find_program("eboot.elf");
     if (prog < 0) { fprintf(stderr, "program '%s' tidak ada\n", want ? want : "eboot.elf"); return 1; }
     g_process_param = recomp_modules[prog].process_param;
+    rt_program_id = recomp_modules[prog].prog;
     fprintf(stderr, "[boot] program %s\n", recomp_modules[prog].image);
     /* modul terdekripsi (eboot.elf, gow1.elf, gow2.elf, libc.elf, libfios2.elf) satu folder dengan aset game (app0:):
        $SENRAN_VITADUMP, default $SENRAN_GAME_ROOT, default "PCSA00126" */
