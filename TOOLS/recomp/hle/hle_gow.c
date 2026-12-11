@@ -166,19 +166,35 @@ static int gow_magic_addr(int g, uint32_t *cur, float *max) {
 /* ---- cheat unlock_everything (config.ini). Dari kode pemeriksa kunci menu:
    gow1 fn_810132A6: item terkunci bila bit tertentu di [0x812C2EE8] nol (0x7, 0x6, 0x4, 0x8, 0x10); fn_81063234 menurunkan
      variabel HUD ([0x812A681C]): Costumes_Unlocked [+0x1AC] = 3 bila bit 0x8, HardMode_Unlocked [+0x1B0] = 1 bila bit 0..2.
-   gow2: belum ada. Percobaan pertama (bendera/hitungan di HUD [0x832CB1B8]+0x7C..0xA8 / +0x260..0x280) salah: menurut
-     nama variabel yang didaftarkan konstruktor HUD fn_83016FE0 itu Earth_Status.. GoldenFleece_Status dan
-     OlympusOrb_Count/Blades_Level.. Hammer_Level (inventaris), dan menulisnya membuat game abort (00000105). */
+   gow2: kata buka-kunci [0x832EC6CC] (disimpan ke profil: fn_83072646 [0x832EC6E0+0xA0] |= kata ini).
+     fn_83071406(kata) menulis kata itu lalu menurunkan variabel HUD ([0x832CB1B8]):
+       DifficultyBeaten +0x200 = 3/2/1/0 untuk bit 0x8/0x4/0x2/0x1 (fn_83014CBC: tamat di tingkat 0..3 -> bit 1<<n),
+       Costume1/2 +0x1E4/+0x1E8 = bit 0xF, Costume3 +0x1EC = bit 0xC, Costume4/5 +0x1F0/+0x1F4 = bit 0x8,
+       Costume6 +0x1F8 = bit 0x100, Costume7 +0x1FC = bit 0xC0.
+     Bit 0x10/0x20/0x40/0x80 = peringkat Challenge of the Titans (fn_8306D668), bit 0x100 dari fn_8304F260. Pemeriksa syarat
+     konten bonus fn_83015CD2 hanya memakai bit 0x1..0x8, 0x10..0x80 dan 0x100 -> 0x1FF mencakup kostum, tingkat kesulitan,
+     challenge dan bonus. (Kode debug game sendiri di fn_8306E1C4/fn_8306F330 memanggil fn_83071406(0xFFFFFFFF).)
+     ChallengeUnlocked +0x158 = jumlah challenge terbuka (fn_83070C2C/fn_8306E4EA, maks 7).
+     Percobaan pertama yang salah (inventaris HUD +0x7C..0xA8 / +0x260..0x280) membuat game abort (00000105).
+     UrnsAvailable +0x20C disalin dari [0x832EB054] (bendera mode yang di-nol-kan saat game baru), bukan kepemilikan guci:
+     tidak disentuh. */
 #ifdef __SWITCH__
 int switch_config(const char *key);   /* switch_setup.c */
 #else
 static int switch_config(const char *key) { return getenv("GOW_UNLOCK_ALL") && !strcmp(key, "unlock_everything"); }
 #endif
 static void gow_unlock_tick(int g) {
-    if (g == 1) {   /* gow2: belum (lihat di atas) */
+    if (g == 1) {
         ST32(0x812C2EE8u, LD32(0x812C2EE8u) | 0x1Fu);
         const uint32_t hud = LD32(0x812A681Cu);
         if (guest_ptr_ok(hud)) { ST32(hud + 0x1AC, 3); ST32(hud + 0x1B0, 1); }
+    } else {
+        ST32(0x832EC6CCu, LD32(0x832EC6CCu) | 0x1FFu);
+        const uint32_t hud = LD32(0x832CB1B8u);
+        if (!guest_ptr_ok(hud)) return;
+        ST32(hud + 0x200, 3);                                   /* DifficultyBeaten */
+        for (uint32_t o = 0x1E4; o <= 0x1FC; o += 4) ST32(hud + o, 1);   /* Costume1..7 */
+        if ((int32_t)LD32(hud + 0x158) < 7) ST32(hud + 0x158, 7);         /* ChallengeUnlocked */
     }
 }
 static void gow_cheat_tick(void) {
