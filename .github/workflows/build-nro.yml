@@ -1,4 +1,5 @@
-# Build NRO. Hasilnya turunan kode game.
+# Build NRO penuh: semua berkas dikompilasi dari awal, lalu cache objek disimpan untuk build-nro_no_cache.yml.
+# Hasilnya turunan kode game.
 # Modul terdekripsi milik pemilik repo ada di folder dump/.
 name: godofwar-nro
 
@@ -39,14 +40,29 @@ jobs:
       - name: Rekompilasi
         run: sh src/TOOLS/ci/recompile.sh "$RUNNER_TEMP/dump" "$RUNNER_TEMP/work" "$PWD/src/THIRD_PARTY/vita-headers"
 
+      - name: Versi image devkitA64
+        id: image
+        run: |
+          docker pull devkitpro/devkita64:latest
+          echo "id=$(docker image inspect --format '{{.Id}}' devkitpro/devkita64:latest)" >> "$GITHUB_OUTPUT"
       - name: Bangun NRO Vulkan (devkitA64)
         run: |
           mesabo2="$RUNNER_WORKSPACE/../_actions/ifrittrifi/MesaBO2-Switch/39cdbe147eee9a29358e19f314d29b9f1cd9356b"
           test -s "$mesabo2/src/elf_stubs.c"
-          docker run --rm -e MESA_SDK=/mesa-sdk -e MESABO2=/mesabo2 \
+          mkdir -p "$RUNNER_TEMP/objcache"
+          docker run --rm -e MESA_SDK=/mesa-sdk -e MESABO2=/mesabo2 -e CC_CACHE=/objcache -e CC_BUDGET=19200 \
+            -v "$RUNNER_TEMP/objcache:/objcache" \
             -v "$GITHUB_WORKSPACE/src:/src:ro" -v "$MESA_SDK:/mesa-sdk:ro" -v "$mesabo2:/mesabo2:ro" \
             -v "$RUNNER_TEMP/work:/work" devkitpro/devkita64:latest \
             sh /src/TOOLS/ci/switch_compile_check.sh /work/gen /work/switch-vk
+
+      # cache objek untuk build-nro_no_cache.yml
+      - name: Simpan cache objek
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/objcache
+          key: obj-${{ steps.image.outputs.id }}-${{ github.run_id }}
 
       - name: Salin hasil
         if: always()

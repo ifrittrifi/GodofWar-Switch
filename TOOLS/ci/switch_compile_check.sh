@@ -26,12 +26,35 @@ CXXSRC="$CXXSRC $(ls $V/renderer/src/vulkan/*.cpp | grep -v overlay_renderer.cpp
 dkp-pacman -S --needed --noconfirm switch-zlib switch-libexpat > "$B/pacman.log" 2>&1 || tail -5 "$B/pacman.log"
 CSRC="$CSRC $C/switch/*.c $C/switch/*.S $MESABO2/src/elf_stubs.c"
 export B INC ARCH
+# cache objek (aktif bila CC_CACHE di-set, dipakai build-nro_no_cache.yml): kunci = hash keluaran preprocessor + flag,
+# jadi berkas yang isinya tidak berubah tidak dikompilasi ulang. Entri yang tidak terpakai di build ini dibuang.
+if [ -n "${CC_CACHE:-}" ]; then mkdir -p "$CC_CACHE"; export CC_CACHE; touch "$B/.stamp"; sleep 1; fi
+[ -n "${CC_BUDGET:-}" ] && export CC_DEADLINE=$(( $(date +%s) + CC_BUDGET ))
+: > "$B/skipped.txt"
 for f in $CXXSRC $CSRC; do echo "$f"; done | xargs -P"$(nproc)" -I{} sh -c '
   n=$(echo {} | sed "s|/|_|g")
   case {} in *.c|*.S) cc="aarch64-none-elf-gcc -std=gnu11";; *) cc="aarch64-none-elf-g++ -std=gnu++23";; esac
   case {} in */TOOLS/recomp/hle/*|*/PLATFORM/switch/*) opt=-O1;; *) opt=-O2;; esac   # coroutine/TLS tetap -O1
   case {} in */recomp_*_[0-9][0-9][0-9].c) opt="$opt -DRECOMP_CODE";; esac   # kode guest: MEM const (recomp_cpu.h)
-  if $cc $opt -fno-strict-aliasing -fwrapv -w -fmax-errors=8 $ARCH $INC -c {} -o "$B/obj/$n.o" 2> "$B/err/$n.log"; then rm "$B/err/$n.log"; fi'
+  fl="$opt -fno-strict-aliasing -fwrapv -w -fmax-errors=8 $ARCH"
+  h=""
+  if [ -n "${CC_CACHE:-}" ]; then
+    h=$( { echo "$cc $fl"; $cc $fl $INC -E {} 2>/dev/null; } | sha256sum | cut -c1-40 )
+    if [ -f "$CC_CACHE/$h.o" ]; then cp "$CC_CACHE/$h.o" "$B/obj/$n.o"; touch "$CC_CACHE/$h.o"; rm -f "$B/err/$n.log"; exit 0; fi
+  fi
+  if [ -n "${CC_DEADLINE:-}" ] && [ "$(date +%s)" -gt "$CC_DEADLINE" ]; then echo {} >> "$B/skipped.txt"; rm -f "$B/err/$n.log"; exit 0; fi
+  if $cc $fl $INC -c {} -o "$B/obj/$n.o" 2> "$B/err/$n.log"; then
+    rm "$B/err/$n.log"
+    if [ -n "$h" ]; then cp "$B/obj/$n.o" "$CC_CACHE/$h.o"; fi
+  fi'
+if [ -n "${CC_CACHE:-}" ]; then
+  find "$CC_CACHE" -name '*.o' ! -newer "$B/.stamp" -delete
+  echo "cache objek: $(ls "$CC_CACHE" | wc -l) berkas, $(du -sh "$CC_CACHE" | cut -f1)" >> "$B/report.txt"
+fi
+if [ -s "$B/skipped.txt" ]; then
+  echo "BELUM SELESAI: $(wc -l < "$B/skipped.txt") berkas belum dikompilasi (batas waktu). Cache disimpan; jalankan workflow lagi untuk melanjutkan." | tee -a "$B/report.txt"
+  cat "$B/report.txt"; exit 2
+fi
 ok=$(find "$B/obj" -name '*.o' | wc -l); gagal=$(find "$B/err" -name '*.log' | wc -l)
 {
     echo "berhasil: $ok  gagal: $gagal"
