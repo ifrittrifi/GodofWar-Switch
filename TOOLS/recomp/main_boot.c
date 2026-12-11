@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
         }
     }
     hle_init_vars();
-    if (!getenv("SENRAN_NO_GXM") && compat_gxm_init()) { puts("GXM init gagal"); return 2; }
+    if (!getenv("SENRAN_NO_GXM") && compat_gxm_init()) { fprintf(stderr, "GXM init gagal\n"); return 2; }
     static CPU c;
     hle_thread_attach_main(&c);
     for (unsigned i = 0; i < recomp_module_count; i++) {
