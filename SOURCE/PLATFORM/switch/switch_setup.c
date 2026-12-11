@@ -519,9 +519,12 @@ void switch_setup(void) {
         mkdir(BASE "/shaders", 0777);
     }
     /* log ditambah (bukan ditimpa) saat proses dimuat ulang oleh sceAppMgrLoadExec (launcher → GOW1/GOW2) */
-    if (!freopen(BASE "/GodofWar-Switch.log", getenv("GOW_LOG_APPEND") ? "a" : "w", stderr)) return;
+    /* Semua penulis log (stderr, stdout, write() langsung dari HLE) memakai mode tambah: tiap tulisan masuk di akhir berkas.
+       Dengan "w" + dup2, stdout dan stderr punya posisi sendiri di sdmc dan saling menimpa (log berisi potongan sampah). */
+    if (!getenv("GOW_LOG_APPEND")) { FILE *t = fopen(BASE "/GodofWar-Switch.log", "w"); if (t) fclose(t); }
+    if (!freopen(BASE "/GodofWar-Switch.log", "a", stderr)) return;
     setvbuf(stderr, NULL, _IONBF, 0);
-    dup2(fileno(stderr), fileno(stdout)); setvbuf(stdout, NULL, _IONBF, 0);
+    if (freopen(BASE "/GodofWar-Switch.log", "a", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
     romfsInit();
     atexit(close_all);
     setenv("SENRAN_GAME_ROOT", BASE "/PCSA00126", 1);   /* app0: — aset game + modul .elf */

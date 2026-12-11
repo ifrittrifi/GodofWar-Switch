@@ -50,16 +50,17 @@ void hlen_sceIoPwrite(CPU *c) {  /* (fd, buf, size, SceOff @stack); lewat buffer
 /* ---- direktori. SceIoDirent 0x160: SceIoStat 0x58, d_name[256] @0x58 */
 #include <dirent.h>
 #define MAX_DIR 32
+#define DIR_BASE 0x30000u   /* 0x20000..0x20002 = stdin/stdout/stderr (hle_time.c) */
 static DIR *dirs[MAX_DIR]; static char dirpath[MAX_DIR][1024];
 void hlen_sceIoDopen(CPU *c) {
     char p[1024]; hle_map_path(GSTR(c->r[0]), p, sizeof p);
     DIR *d = opendir(p);
     if (!d) { c->r[0] = (0x80010000u | (uint32_t)(errno)); return; }
-    for (int i = 0; i < MAX_DIR; i++) if (!dirs[i]) { dirs[i] = d; snprintf(dirpath[i], 1024, "%s", p); c->r[0] = 0x20000u + (uint32_t)i; return; }
+    for (int i = 0; i < MAX_DIR; i++) if (!dirs[i]) { dirs[i] = d; snprintf(dirpath[i], 1024, "%s", p); c->r[0] = DIR_BASE + (uint32_t)i; return; }
     closedir(d); c->r[0] = (0x80010000u | (uint32_t)(EMFILE));
 }
 void hlen_sceIoDread(CPU *c) {
-    uint32_t i = c->r[0] - 0x20000u, out = c->r[1];
+    uint32_t i = c->r[0] - DIR_BASE, out = c->r[1];
     if (i >= MAX_DIR || !dirs[i]) { c->r[0] = (0x80010000u | (uint32_t)(EBADF)); return; }
     struct dirent *e;
     do e = readdir(dirs[i]); while (e && (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")));
@@ -73,7 +74,7 @@ void hlen_sceIoDread(CPU *c) {
     c->r[0] = 1;
 }
 void hlen_sceIoDclose(CPU *c) {
-    uint32_t i = c->r[0] - 0x20000u;
+    uint32_t i = c->r[0] - DIR_BASE;
     if (i >= MAX_DIR || !dirs[i]) { c->r[0] = (0x80010000u | (uint32_t)(EBADF)); return; }
     closedir(dirs[i]); dirs[i] = NULL; c->r[0] = 0;
 }
