@@ -1,0 +1,46 @@
+# God of War Collection — port PS Vita (PCSA00126) ke Nintendo Switch
+
+Rekompilasi statis ARMv7 → C, HLE sistem Vita, dan perender Vulkan (NVK) lewat SDK dari
+[MesaBO2-Switch](https://github.com/ifrittrifi/MesaBO2-Switch). Basis kode: Toukiden-Switch.
+
+**Status: belum teruji di konsol.** Di host x86_64 (tanpa GXM dan tanpa data game) launcher, GoW1, dan GoW2
+sudah jalan sampai inisialisasi GXM.
+
+## Isi dump dan alamat modul
+Semua modul di dump berbasis 0x81000000, jadi dipindah saat rekompilasi dan saat dimuat (relokasi diterapkan ulang):
+
+| berkas | modul | alamat |
+|---|---|---|
+| `libc.elf` | SceLibc (cadangan HLE) | 0x80100000 |
+| `libfios2.elf` | SceLibFios2 (LLE, termasuk dearchiver PSARC) | 0x80200000 |
+| `gow1.elf` | program 1 | 0x81000000 |
+| `gow2.elf` | program 2 | 0x83000000 |
+| `eboot.elf` | launcher (program 0) | 0x86000000 |
+
+`libult`, `libface`, `libsmart` tidak diimpor siapa pun, jadi tidak dipakai.
+Launcher memilih game lewat `sceAppMgrLoadExec("app0:GOW1.self")`; NRO memuat ulang dirinya dengan argumen
+`gow1.elf`/`gow2.elf` (hbloader `envSetNextLoad`).
+
+## Build (GitHub Actions, repository harus privat)
+`dump/PCSA00126boot.zip` berisi modul terdekripsi milik pengguna. Workflow `godofwar-nro` menghasilkan artifact
+`GodofWar-Switch` (NRO) dan `build-report`. MesaBO2-Switch harus mengizinkan akses dari repo ini
+(Settings → Actions → General → Access).
+
+## Kartu SD
+```
+/switch/GodofWar-Switch/GodofWar-Switch.nro
+/switch/GodofWar-Switch/PCSA00126/     isi folder game (exec/, System/, ...) + eboot.elf, gow1.elf, gow2.elf
+/switch/GodofWar-Switch/PCSA00126/sce_module/   libc.elf, libfios2.elf (boleh juga langsung di PCSA00126/)
+```
+Jalankan lewat *title override* (tahan R saat membuka game). `GodofWar-Switch.log` dan `config.ini` dibuat di
+`/switch/GodofWar-Switch/`.
+
+## Kekurangan yang diketahui
+- Layar sentuh belum ditiru; wilayah sentuh yang dipakai game belum dipetakan ke tombol.
+- Fungsi bertanda `[belum pasti]` di `TOOLS/recomp/hle/hle_gow.c` belum dibandingkan dengan Vita asli.
+
+## Aturan data
+**Repository ini harus tetap privat:** `dump/` berisi executable game. Jangan memasukkan kunci, firmware, atau aset game lain.
+
+## Lisensi dan asal kode
+GPL-2.0 (`LICENSE`). Basis: Toukiden-Switch / SenranEV-Vita; perender dan modul dari Vita3K.
