@@ -2,6 +2,7 @@
    Jalur: "app0:" → $SENRAN_GAME_ROOT (folder dump), selain itu → $SENRAN_DATA_ROOT/<device>/... */
 #include "recomp_funcs.h"
 #include "hle_util.h"
+void guest_log(const char *line);   /* hle_stdio.c */
 #include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
@@ -129,7 +130,7 @@ int guest_vformat(char *out, size_t cap, const char *f, VaGuest *v) {
     return (int)n;
 #undef PUT
 }
-void hlen_sceClibPrintf(CPU *c) { VaGuest v; va_init(&v, c, 1); char b[4096]; int n = guest_vformat(b, sizeof b, GSTR(c->r[0]), &v); fputs("[guest] ", stderr); fputs(b, stderr); c->r[0] = (uint32_t)n; }
+void hlen_sceClibPrintf(CPU *c) { VaGuest v; va_init(&v, c, 1); char b[4096]; int n = guest_vformat(b, sizeof b, GSTR(c->r[0]), &v); guest_log(b); c->r[0] = (uint32_t)n; }
 void hlen_printf(CPU *c) { hlen_sceClibPrintf(c); }
 void hlen_sceClibMemset(CPU *c) { memset(MEM + c->r[0], (int)c->r[1], c->r[2]); }
 void hlen_snprintf(CPU *c) {       /* snprintf(buf, n, fmt, ...) */

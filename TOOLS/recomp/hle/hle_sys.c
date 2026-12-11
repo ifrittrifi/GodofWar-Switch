@@ -26,12 +26,15 @@ void switch_input_poll(void);
 #endif
 void hlen_sceCtrlSetSamplingMode(CPU *c) { uint32_t prev = ctrl_mode; ctrl_mode = c->r[0]; c->r[0] = prev; }
 uint32_t gow_video_skip_poll(uint32_t buttons);   /* hle_gow.c: tombol lewati film */
-void hlen_sceCtrlReadBufferPositive(CPU *c) {   /* (port, SceCtrlData*, count) — SceCtrlData 0x20 byte */
+/* ext = 0 (Read/Peek biasa, dipakai launcher): tombol bahu Vita = LTRIGGER/RTRIGGER 0x100/0x200, jadi L1/R1 dan
+   L2/R2 dari hle_input_state digabung ke sana. ext = 1 (Positive2): apa adanya. */
+static void ctrl_read(CPU *c, int ext) {
     uint32_t p = c->r[1]; int n = (int)c->r[2];
 #ifdef __SWITCH__
     switch_input_poll();
 #endif
-    const uint32_t buttons = hle_input_state.buttons & ~gow_video_skip_poll(hle_input_state.buttons);
+    uint32_t buttons = hle_input_state.buttons & ~gow_video_skip_poll(hle_input_state.buttons);
+    if (!ext) buttons = (buttons & ~0xF00u) | ((buttons >> 2) & 0x300u) | (buttons & 0x300u);
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     uint64_t us = (uint64_t)ts.tv_sec * 1000000u + ts.tv_nsec / 1000;
     for (int i = 0; i < n; i++) {
@@ -45,6 +48,7 @@ void hlen_sceCtrlReadBufferPositive(CPU *c) {   /* (port, SceCtrlData*, count) �
     }
     c->r[0] = (uint32_t)n;
 }
+void hlen_sceCtrlReadBufferPositive(CPU *c) { ctrl_read(c, 0); }   /* (port, SceCtrlData*, count) — SceCtrlData 0x20 byte */
 
 /* touch: panel front/back, belum ada sentuhan */
 void hlen_sceTouchGetPanelInfo(CPU *c) {       /* (port, SceTouchPanelInfo*) 0x30 byte */
@@ -88,15 +92,8 @@ void hlen_sceMotionStartSampling(CPU *c) { c->r[0] = 0; }
 void hlen_sceMotionStopSampling(CPU *c) { c->r[0] = 0; }
 void hlen_sceMotionGetState(CPU *c) { memset(MEM + c->r[0], 0, 0xF8); c->r[0] = 0; }
 
-/* Positive2 (fungsi ext): tombol L/R Vita dilaporkan sebagai L1/R1 (0x400/0x800). Bukti: pembaca input gow1
-   fn_81108EEC / gow2 (setelah 0x8313B520) di jalur non-PS TV hanya memakai 0x400/0x800 untuk L/R; 0x100/0x200
-   (L2/R2) hanya dipakai bila sceKernelIsPSVitaTV != 0. */
-void hlen_sceCtrlReadBufferPositive2(CPU *c) {
-    const uint32_t p = c->r[1];
-    hlen_sceCtrlReadBufferPositive(c);
-    for (uint32_t i = 0; i < c->r[0]; i++) {
-        const uint32_t d = p + 0x20u * i, b = LD32(d + 8);
-        ST32(d + 8, (b & ~0x300u) | ((b & 0x100u) << 2) | ((b & 0x200u) << 2));
-    }
-}
+/* Positive2 (fungsi ext): tombol dikirim apa adanya dari hle_input_state (format ext: L1/R1 0x400/0x800 = L/R Switch,
+   L2/R2 0x100/0x200 = ZL/ZR). Pembaca input gow1 fn_81108EEC / gow2 (setelah 0x8313B520) dengan sceKernelIsPSVitaTV=1
+   memakai keempatnya. */
+void hlen_sceCtrlReadBufferPositive2(CPU *c) { ctrl_read(c, 1); }
 void hlen_sceCtrlGetWirelessControllerInfo(CPU *c) { memset(MEM + c->r[0], 0, 16); c->r[0] = 0; } /* tidak ada kontroler nirkabel */

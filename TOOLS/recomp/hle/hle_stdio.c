@@ -3,6 +3,7 @@
 #include "recomp_funcs.h"
 #include "recomp_vars.h"
 #include "hle_util.h"
+void guest_log(const char *line);   /* hle_stdio.c */
 #include "guest_heap.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,6 +62,7 @@ static void va_from_list(VaGuest *v, CPU *c, uint32_t ap) { v->c = c; v->reg = 4
 static int to_stream(uint32_t stream, const char *fmt, VaGuest *v) {
     char b[8192]; int n = guest_vformat(b, sizeof b, fmt, v);
     FILE *f = host_file(stream); if (!f) return -1;
+    if ((f == stderr || f == stdout) && strstr(b, "sndsi_UpdateVoicePositionOfStream")) { guest_log(b); return n; }
     fputs(b, f); return n;
 }
 void hlen_fprintf(CPU *c) { VaGuest v; va_init(&v, c, 2); A0 = (uint32_t)to_stream(c->r[0], GSTR(c->r[1]), &v); }
@@ -73,10 +75,22 @@ void hlen_vsnprintf(CPU *c) {                    /* (buf, n, fmt, va_list) */
 }
 void hlen_sceClibSnprintf(CPU *c) { hlen_snprintf(c); }
 void hlen_sceClibVsnprintf(CPU *c) { hlen_vsnprintf(c); }
+/* keluaran printf guest ke log. SCREAM (gow2) mencetak "sndsi_UpdateVoicePositionOfStream: locationDelta ... is
+   too big" berkali-kali per frame (10.650 baris di satu log): tiap baris ditulis ke kartu SD dari thread audio dan
+   ikut membuat antrean audio kehabisan. Pesan itu dicatat 3 kali pertama lalu tiap 2000 kali dengan jumlahnya. */
+void guest_log(const char *line) {
+    if (strstr(line, "sndsi_UpdateVoicePositionOfStream")) {
+        static unsigned count;
+        const unsigned n = __atomic_add_fetch(&count, 1, __ATOMIC_RELAXED);
+        if (n > 3 && n % 2000) return;
+        if (n > 3) { fprintf(stderr, "[guest] (pesan SCREAM berikut sudah muncul %u kali)\n", n); }
+    }
+    fputs("[guest] ", stderr); fputs(line, stderr);
+}
 void hlen_sceClibVprintf(CPU *c) {               /* (fmt, va_list) */
     VaGuest v; va_from_list(&v, c, c->r[1]); char b[4096];
     int n = guest_vformat(b, sizeof b, GSTR(c->r[0]), &v);
-    fputs("[guest] ", stderr); fputs(b, stderr); A0 = (uint32_t)n;
+    guest_log(b); A0 = (uint32_t)n;
 }
 void hlen_sceClibStrnlen(CPU *c) { A0 = (uint32_t)strnlen(GSTR(c->r[0]), c->r[1]); }
 

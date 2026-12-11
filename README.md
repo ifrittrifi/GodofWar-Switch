@@ -44,7 +44,8 @@ Jalankan lewat *title override* (tahan R saat membuka game). `GodofWar-Switch.lo
 `/switch/GodofWar-Switch/`.
 
 ## Kekurangan yang diketahui
-- Layar sentuh belum ditiru; wilayah sentuh yang dipakai game belum dipetakan ke tombol.
+- Kontrol (seperti gow-collection-nx): B = ✕, A = ○, Y = □, X = △, L/R = L/R, ZL/ZR = L2/R2, + = Start, − = Select.
+  Game dijalankan dalam mode PS TV (`sceKernelIsPSVitaTV` = 1) agar L2/R2 dibaca dari tombol, bukan layar sentuh.
 - Fungsi bertanda `[belum pasti]` di `TOOLS/recomp/hle/hle_gow.c` belum dibandingkan dengan Vita asli.
 
 ## Aturan data

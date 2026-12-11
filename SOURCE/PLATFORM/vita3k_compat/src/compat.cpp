@@ -229,13 +229,24 @@ EXPORT(SceInt32, sceDisplayWaitSetFrameBufMulti, SceUInt vcount) {
     wait_until_vblank(emuenv, emuenv.display.last_setframe_vblank_count + vcount);
     return 0;
 }
-// sceDisplayWaitVblankStart / ...Multi(vcount): tunggu vblank berikutnya / vcount vblank dari sekarang (Vita3K wait_vblank)
+// sceDisplayWaitVblankStart / ...Multi(vcount): seperti Vita3K (display_wait -> next_display_wait), hitungan vcount
+// dimulai dari vblank tempat penantian vblank terakhir thread ini berakhir, bukan dari saat dipanggil; paling cepat
+// vblank berikutnya. GoW (callback antrean layar gow2 fn_830CD97E: SetFrameBuf lalu WaitVblankStartMulti(2)) dengan
+// hitungan "dari sekarang" kehilangan jatah: kerja frame 25 ms + 2 vblank = 50 ms (20 fps) padahal muat di 33 ms.
+static thread_local uint64_t vblank_wait_base;
+static void wait_vblank_from_base(EmuEnvState &emuenv, uint32_t vcount) {
+    const uint64_t now = emuenv.display.vblank_count;
+    uint64_t target = vblank_wait_base + (vcount ? vcount : 1);
+    if (target < now + 1) target = now + 1;
+    wait_until_vblank(emuenv, target);
+    vblank_wait_base = emuenv.display.vblank_count;
+}
 EXPORT(SceInt32, sceDisplayWaitVblankStart) {
-    wait_until_vblank(emuenv, emuenv.display.vblank_count + 1);
+    wait_vblank_from_base(emuenv, 1);
     return 0;
 }
 EXPORT(SceInt32, sceDisplayWaitVblankStartMulti, SceUInt vcount) {
-    wait_until_vblank(emuenv, emuenv.display.vblank_count + (vcount ? vcount : 1));
+    wait_vblank_from_base(emuenv, vcount);
     return 0;
 }
 

@@ -36,7 +36,11 @@ void hlen_sceCtrlPeekBufferPositive(CPU *c) { hlen_sceCtrlReadBufferPositive(c);
 void hlen_sceTouchPeek(CPU *c) { hlen_sceTouchRead(c); }
 
 /* ---- SceSysmem / Processmgr */
-void hlen_sceKernelIsPSVitaTV(CPU *c) { RET(0); }
+/* sceKernelIsPSVitaTV = 1: satu-satunya pemakai, pembaca input gow1 fn_81108EEC / gow2 setelah 0x8313B4A8, lalu
+   memakai jalur PS TV: L1/R1 (0x400/0x800) -> L1/R1 PS2 dan L2/R2 (0x100/0x200) -> L2/R2 PS2 langsung dari tombol.
+   Di jalur Vita biasa L2/R2 PS2 hanya dari layar sentuh, yang di Switch tidak ada. Port Switch: ZL/ZR = L2/R2
+   (sama dengan gow-collection-nx host_input_nx.cpp). Launcher (eboot) tidak memanggil fungsi ini. */
+void hlen_sceKernelIsPSVitaTV(CPU *c) { RET(1); }
 /* sceKernelPowerTick(type): mencegah layar mati otomatis; tidak berlaku di Switch */
 void hlen_sceKernelPowerTick(CPU *c) { RET(0); }
 void hlen_sceKernelGetProcessId(CPU *c) { RET(0x10005u); }   /* [belum pasti] nilai UID; hanya diteruskan ke fios overlay */
