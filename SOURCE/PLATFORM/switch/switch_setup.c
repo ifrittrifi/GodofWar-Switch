@@ -25,6 +25,36 @@ static void close_all(void) {
     romfsExit();
 }
 
+/* Keluar dari proses (dipanggil untuk semua jalur keluar game di Switch).
+   Kembali ke hbloader dengan thread renderer/audio/guest masih jalan membuat thread itu masuk ke kode NRO yang sudah
+   dilepas (crash); jadi berkas ditutup lalu proses dihentikan kernel (cara yang sama dipakai gow-collection-nx). */
+void switch_hard_exit(int code) {
+    static int once;
+    if (__atomic_exchange_n(&once, 1, __ATOMIC_SEQ_CST)) for (;;) svcSleepThread(1000000000ll);
+    fprintf(stderr, "[keluar] kode %d\n", code);
+    close_all();
+    fsdevUnmountAll();
+    appletUnlockExit();
+    svcExitProcess();
+    for (;;) svcSleepThread(1000000000ll);
+}
+/* Program berikutnya (sceAppMgrLoadExec dari launcher): disimpan di berkas, dipakai sekali saat aplikasi dibuka lagi. */
+void switch_set_next_program(const char *image) {
+    FILE *f = fopen(BASE "/program_berikutnya.txt", "w");
+    if (f) { fprintf(f, "%s\n", image); fclose(f); }
+}
+const char *switch_next_program(void) {
+    static char buf[64];
+    FILE *f = fopen(BASE "/program_berikutnya.txt", "r");
+    if (!f) return NULL;
+    const int ok = fgets(buf, sizeof buf, f) != NULL;
+    fclose(f);
+    remove(BASE "/program_berikutnya.txt");
+    if (!ok) return NULL;
+    buf[strcspn(buf, "\r\n ")] = 0;
+    return buf[0] ? buf : NULL;
+}
+
 /* config.ini di folder aplikasi, satu "kunci=true|false" per baris, ditambah "resolution=1.5", dikelompokkan per
    kegunaan. 1/0 dan on/off dari berkas lama tetap dibaca. Berkas ditulis ulang bila belum ada, ada kunci yang
    kurang, atau masih memakai format atau susunan lama; nilai yang sudah diatur dipertahankan.
@@ -560,7 +590,7 @@ void switch_setup(void) {
         if (stat(BASE "/shaders", &st) != 0 && stat(BASE "/cache/shaders", &st) == 0) rename(BASE "/cache/shaders", BASE "/shaders");
         mkdir(BASE "/shaders", 0777);
     }
-    log_setup(getenv("GOW_LOG_APPEND") != NULL);   /* log ditambah saat dimuat ulang oleh sceAppMgrLoadExec */
+    log_setup(access(BASE "/program_berikutnya.txt", F_OK) == 0);   /* dibuka lagi setelah pilihan launcher: log lama tetap */
     romfsInit();
     atexit(close_all);
     setenv("SENRAN_GAME_ROOT", BASE "/PCSA00126", 1);   /* app0: — aset game + modul .elf */

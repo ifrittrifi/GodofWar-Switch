@@ -2,6 +2,7 @@
    Alur startup terverifikasi dari fn_811D07DC (module_start): __cxa_set_dso_handle_main → (TLS bila param≠0)
    → argv → init_array 0x814256D4–0x81425C64 → main fn_8113B4A8(argc, argv) → exit. */
 #include "recomp_funcs.h"
+void rt_hard_exit(int code);   /* main_boot.c */
 #include "recomp_vars.h"
 #include "guest_heap.h"
 #include <stdio.h>
@@ -51,7 +52,7 @@ void hlen___aeabi_atexit(CPU *c) { reg_atexit(c, A1, A0, A2); }                /
 /* guard statis ABI ARM: bit0 kata guard = sudah diinisialisasi */
 void hlen___cxa_guard_acquire(CPU *c) { A0 = (LD32(A0) & 1) ? 0 : 1; }               /* __cxa_guard_acquire */
 void hlen___cxa_guard_release(CPU *c) { ST32(A0, 1); }                              /* __cxa_guard_release */
-void hlen_exit(CPU *c) { fprintf(stderr, "[guest] exit(%d)\n", (int32_t)A0); fflush(NULL); _exit((int)A0); }   /* _exit: destruktor std::thread yang masih jalan memanggil terminate */  /* exit */
+void hlen_exit(CPU *c) { fprintf(stderr, "[guest] exit(%d)\n", (int32_t)A0); rt_hard_exit((int)A0); }  /* exit */
 void hlen_abort(CPU *c) { (void)c; fprintf(stderr, "[guest] abort()\n"); abort(); }            /* abort */
 
 /* ---- heap */

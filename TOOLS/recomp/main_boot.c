@@ -6,8 +6,10 @@
 #include "hle/guest_heap.h"
 #ifdef __SWITCH__
 #include <switch.h>
-#include <unistd.h>
 void switch_setup(void);
+void switch_hard_exit(int code);
+void switch_set_next_program(const char *image);
+const char *switch_next_program(void);
 #else
 #include <unistd.h>
 #endif
@@ -15,6 +17,7 @@ void switch_setup(void);
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 int rt_load_image_checked(const char *path, uint32_t expect_vaddr);
 void hle_init_vars(void);
 int compat_gxm_init(void);
@@ -38,23 +41,30 @@ static int find_program(const char *name) {
     return -1;
 }
 
-/* sceAppMgrLoadExec: proses diganti program lain. Switch: NRO yang sama dimuat ulang oleh hbloader dengan argv
-   berisi nama image; host: exec ulang biner ini. Mengembalikan <0 bila tidak bisa (program tidak ada). */
+/* keluar proses dari game (exit, sceKernelExitProcess, LoadExec) */
+void rt_hard_exit(int code) {
+    fflush(NULL);
+#ifdef __SWITCH__
+    switch_hard_exit(code);
+#endif
+    _exit(code);
+}
+
+/* sceAppMgrLoadExec: proses diganti program lain.
+   Switch: memuat ulang NRO lewat hbloader tidak aman (thread proses lama masih jalan), jadi pilihan disimpan ke
+   program_berikutnya.txt lalu aplikasi ditutup; saat dibuka lagi program itu langsung dijalankan.
+   Host: exec ulang biner ini. Mengembalikan <0 bila tidak bisa (program tidak ada). */
 int rt_exec_program(const char *path) {
     int i = find_program(path);
     if (i < 0) { fprintf(stderr, "[exec] program tidak dikenal: %s\n", path); return -1; }
     fprintf(stderr, "[exec] pindah ke %s\n", recomp_modules[i].image);
-    fflush(stderr);
 #ifdef __SWITCH__
-    if (!self_path || !envHasNextLoad()) { fprintf(stderr, "[exec] hbloader tidak mendukung muat ulang (jalankan lewat title override)\n"); return -2; }
-    static char args[768];
-    snprintf(args, sizeof args, "\"%s\" %s", self_path, recomp_modules[i].image);
-    envSetNextLoad(self_path, args);
-    /* _exit, bukan exit: destruktor statis (std::thread renderer/vblank yang masih jalan) memanggil std::terminate,
-       dan atexit menunggu thread lain. _exit langsung ke __libnx_exit (layanan ditutup, kembali ke hbloader). */
-    fflush(NULL);
-    _exit(0);
+    switch_set_next_program(recomp_modules[i].image);
+    fprintf(stderr, "[exec] aplikasi ditutup; buka lagi untuk masuk ke %s\n", recomp_modules[i].image);
+    rt_hard_exit(0);
+    return -2;
 #else
+    fflush(stderr);
     if (!self_path) return -2;
     execl("/proc/self/exe", self_path, recomp_modules[i].image, (char *)NULL);
     perror("execl");
@@ -64,11 +74,13 @@ int rt_exec_program(const char *path) {
 
 int main(int argc, char **argv) {
     self_path = argc > 0 ? argv[0] : NULL;
-    if (argc > 1) setenv("GOW_LOG_APPEND", "1", 1);   /* dimuat ulang oleh LoadExec: log lama tetap */
 #ifdef __SWITCH__
     switch_setup();
 #endif
     const char *want = argc > 1 ? argv[1] : getenv("GOW_PROGRAM");
+#ifdef __SWITCH__
+    if (!want) want = switch_next_program();   /* pilihan launcher dari sesi sebelumnya */
+#endif
     int prog = want ? find_program(want) : find_program("eboot.elf");
     if (prog < 0) { fprintf(stderr, "program '%s' tidak ada\n", want ? want : "eboot.elf"); return 1; }
     g_process_param = recomp_modules[prog].process_param;
@@ -98,5 +110,6 @@ int main(int argc, char **argv) {
         recomp_modules[i].start(&c);
         fprintf(stderr, "[boot] module_start %s -> %08X\n", recomp_modules[i].name, c.r[0]);
     }
+    rt_hard_exit(0);   /* Switch: jangan kembali ke hbloader dengan thread lain masih jalan */
     return 0;
 }
