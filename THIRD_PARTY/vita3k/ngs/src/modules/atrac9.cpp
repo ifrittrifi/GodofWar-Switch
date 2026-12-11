@@ -208,40 +208,15 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         DecoderSize decoder_size;
         runtime->decoder->receive(runtime->temporary_bytes.data(), &decoder_size);
 
-        SwrContext *swr;
+        // int16 -> float stereo (sama dengan swr s16->flt: x / 32768), tanpa libswresample per frame
+        const int16_t *src = reinterpret_cast<const int16_t *>(runtime->temporary_bytes.data());
+        float *dst = reinterpret_cast<float *>(runtime->decoded_superframe_samples.data() + decoded_superframe_pos);
+        constexpr float k = 1.0f / 32768.0f;
         if (channel_count == 1) {
-            if (!swr_mono_to_stereo) {
-                AVChannelLayout layout_mono = AV_CHANNEL_LAYOUT_MONO;
-                AVChannelLayout layout_stereo = AV_CHANNEL_LAYOUT_STEREO;
-
-                int ret = swr_alloc_set_opts2(&swr_mono_to_stereo,
-                    &layout_stereo, AV_SAMPLE_FMT_FLT, 480000,
-                    &layout_mono, AV_SAMPLE_FMT_S16, 480000,
-                    0, nullptr);
-                assert(ret == 0);
-                ret = swr_init(swr_mono_to_stereo);
-                assert(ret == 0);
-            }
-
-            swr = swr_mono_to_stereo;
+            for (uint32_t i = 0; i < decoder_size.samples; i++) dst[2 * i] = dst[2 * i + 1] = src[i] * k;
         } else {
-            if (!swr_stereo) {
-                AVChannelLayout layout_stereo = AV_CHANNEL_LAYOUT_STEREO;
-                int ret = swr_alloc_set_opts2(&swr_stereo,
-                    &layout_stereo, AV_SAMPLE_FMT_FLT, 480000,
-                    &layout_stereo, AV_SAMPLE_FMT_S16, 480000,
-                    0, nullptr);
-                assert(ret == 0);
-                ret = swr_init(swr_stereo);
-                assert(ret == 0);
-            }
-
-            swr = swr_stereo;
+            for (uint32_t i = 0; i < decoder_size.samples * 2; i++) dst[i] = src[i] * k;
         }
-
-        const uint8_t *swr_data_in = runtime->temporary_bytes.data();
-        uint8_t *swr_data_out = runtime->decoded_superframe_samples.data() + decoded_superframe_pos;
-        swr_convert(swr, &swr_data_out, decoder_size.samples, &swr_data_in, decoder_size.samples);
 
         decoded_superframe_pos += decoder_size.samples * sizeof(float) * 2;
         input += runtime->decoder->get_es_size();
@@ -283,8 +258,11 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
 
     logical->superframe_staging.clear();
 
-    state->samples_generated_since_key_on += decoded_size * params->channels;
-    state->samples_generated_total += decoded_size * params->channels;
+    // samples_generated_* dihitung di process() per update (sampel keluaran), bukan per superframe:
+    // SCREAM gow2 (fn_8316BD5E) membaca selisih samples_generated_since_key_on tiap kueri; bila 0 fungsinya
+    // mengembalikan 0, posisi stream sebelumnya jadi 0 dan kueri berikutnya meloncat 0x75300 byte
+    // ("sndsi_UpdateVoicePositionOfStream: locationDelta ... too big, previous = 0").
+    (void)decoded_size;
     state->bytes_consumed_since_key_on += superframe_size;
     state->total_bytes_consumed += superframe_size;
     runtime->decoder->export_state(&logical->saved_state);
@@ -331,6 +309,8 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
     }
 
     logical->decoded_pcm.consume_frames(samples_to_be_passed);
+    state->samples_generated_since_key_on += samples_to_be_passed * params->channels;
+    state->samples_generated_total += samples_to_be_passed * params->channels;
 
     return is_finished;
 }
