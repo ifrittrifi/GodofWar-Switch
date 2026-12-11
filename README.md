@@ -18,8 +18,10 @@ Semua modul di dump berbasis 0x81000000, jadi dipindah saat rekompilasi dan saat
 | `eboot.elf` | launcher (program 0) | 0x86000000 |
 
 `libult`, `libface`, `libsmart` tidak diimpor siapa pun, jadi tidak dipakai.
-Saat aplikasi dibuka muncul menu awal (God of War / God of War II / menu koleksi asli); game yang dipilih langsung
-dijalankan dalam satu kali jalan. Pilihan terakhir diingat di `pilihan_menu.txt`; menu dimatikan dengan
+Saat aplikasi dibuka muncul menu awal bergambar (God of War / God of War II / menu koleksi asli); game yang dipilih
+langsung dijalankan dalam satu kali jalan, satu NRO. Latar diambil dari `PCSA00126/sce_sys/pic0.png` milik dump
+sendiri; sampul kartu opsional di `/switch/GodofWar-Switch/sampul/gow1.png` dan `gow2.png` (atau .jpg). Tanpa gambar
+dipakai tampilan bawaan. Font menu: DejaVu (`TOOLS/menu/DEJAVU_LICENSE`), pratinjau di PC: `TOOLS/menu/preview.c`. Pilihan terakhir diingat di `pilihan_menu.txt`; menu dimatikan dengan
 `menu_awal=false` di `config.ini`. Bila memakai launcher Vita, `sceAppMgrLoadExec("app0:GOW1.self")` menyimpan
 pilihan ke `program_berikutnya.txt` lalu aplikasi ditutup; saat dibuka lagi game itu langsung berjalan.
 
