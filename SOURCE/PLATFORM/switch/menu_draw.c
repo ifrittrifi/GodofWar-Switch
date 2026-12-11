@@ -206,3 +206,147 @@ void menu_draw(const MenuState *m, int sel, uint32_t *dst, int stride, const cha
         for (int y = 0; y < MENU_H; y++) for (int x = 0; x < MENU_W; x++) dst[y * stride + x] = scale(dst[y * stride + x], k);
     }
 }
+
+/* ================= tampilan launcher asli =================
+   Gambar: System/AppSel_Bg_US.tga dkk. dari dump pengguna. Layar Vita 960x544 direntang ke 1280x720 seperti saat
+   launcher asli berjalan di port. Posisi pusat ikon (koordinat Vita) diukur dari tangkapan layar launcher asli yang
+   berjalan (bukan dari kode eboot — perhitungan posisi di eboot fn_860022B8 memakai matriks 3D dan belum diurai):
+     God of War (268, 277), God of War II (676, 278), Credits (477, 409).
+   Selection_Indicator.tga digambar di tengah ikon terpilih [belum pasti: bentuk/posisi indikator asli belum diukur]. */
+#define VITA_W 960.0f
+#define VITA_H 544.0f
+static const float orig_center[4][2] = { { 0, 0 }, { 268.0f, 277.0f }, { 676.0f, 278.0f }, { 477.0f, 409.0f } };
+
+static void scale_image(const MenuImage *src, MenuImage *dst, int w, int h) {   /* bilinear, mempertahankan alpha */
+    dst->w = w; dst->h = h; dst->px = malloc(sizeof(uint32_t) * (size_t)w * h);
+    if (!dst->px) return;
+    const float sx = (float)src->w / w, sy = (float)src->h / h;
+    for (int y = 0; y < h; y++) {
+        float fy = (y + 0.5f) * sy - 0.5f; if (fy < 0) fy = 0;
+        int y0 = (int)fy; if (y0 > src->h - 1) y0 = src->h - 1;
+        const int y1 = y0 + 1 < src->h ? y0 + 1 : y0; const unsigned ty = (unsigned)((fy - y0) * 256);
+        for (int x = 0; x < w; x++) {
+            float fx = (x + 0.5f) * sx - 0.5f; if (fx < 0) fx = 0;
+            int x0 = (int)fx; if (x0 > src->w - 1) x0 = src->w - 1;
+            const int x1 = x0 + 1 < src->w ? x0 + 1 : x0; const unsigned tx = (unsigned)((fx - x0) * 256);
+            const uint32_t a = src->px[y0 * src->w + x0], b = src->px[y0 * src->w + x1], c = src->px[y1 * src->w + x0], d = src->px[y1 * src->w + x1];
+            uint32_t out = 0;
+            for (int sh = 0; sh < 32; sh += 8) {
+                const unsigned top = (((a >> sh) & 0xFF) * (256 - tx) + ((b >> sh) & 0xFF) * tx) >> 8;
+                const unsigned bot = (((c >> sh) & 0xFF) * (256 - tx) + ((d >> sh) & 0xFF) * tx) >> 8;
+                out |= ((top * (256 - ty) + bot * ty) >> 8) << sh;
+            }
+            dst->px[y * w + x] = out;
+        }
+    }
+}
+
+int menu_original_prepare(MenuOriginalLayout *l, const MenuImage *img) {
+    memset(l, 0, sizeof *l);
+    for (int i = 0; i < 4; i++) if (!img[i].px) return 0;   /* latar + tiga ikon wajib */
+    const float kx = MENU_W / VITA_W, ky = MENU_H / VITA_H;
+    for (int i = 0; i < 6; i++) {
+        if (!img[i].px) continue;
+        const int full = i == 0 || i == 5;   /* latar: penuh layar */
+        scale_image(&img[i], &l->scaled[i], full ? MENU_W : (int)(img[i].w * kx + 0.5f), full ? MENU_H : (int)(img[i].h * ky + 0.5f));
+        if (!l->scaled[i].px) return 0;
+        if (i >= 1 && i <= 3) {
+            l->x[i] = (int)(orig_center[i][0] * kx) - l->scaled[i].w / 2;
+            l->y[i] = (int)(orig_center[i][1] * ky) - l->scaled[i].h / 2;
+        }
+    }
+    return 1;
+}
+void menu_original_free(MenuOriginalLayout *l) { for (int i = 0; i < 6; i++) { free(l->scaled[i].px); l->scaled[i].px = NULL; } }
+
+static void blit_alpha(uint32_t *dst, int stride, const MenuImage *im, int x0, int y0, unsigned alpha) {
+    for (int y = 0; y < im->h; y++) {
+        const int py = y0 + y; if (py < 0 || py >= MENU_H) continue;
+        for (int x = 0; x < im->w; x++) {
+            const int px = x0 + x; if (px < 0 || px >= MENU_W) continue;
+            const uint32_t s = im->px[y * im->w + x];
+            const unsigned a = (s >> 24) * alpha / 255;
+            if (a) dst[py * stride + px] = blend(dst[py * stride + px], s, a);
+        }
+    }
+}
+
+void menu_draw_original(const MenuOriginalLayout *l, int sel, float pulse, float fade, uint32_t *dst, int stride) {
+    for (int y = 0; y < MENU_H; y++) {
+        const uint32_t *src = l->scaled[0].px + y * MENU_W;
+        uint32_t *row = dst + y * stride;
+        for (int x = 0; x < MENU_W; x++) row[x] = src[x] | 0xFF000000u;
+    }
+    const int item = sel + 1;   /* 0 GOW1, 1 GOW2, 2 Credits -> ORIG_GOW1.. */
+    if (l->scaled[4].px) {
+        const MenuImage *ind = &l->scaled[4];
+        blit_alpha(dst, stride, ind, l->x[item] + l->scaled[item].w / 2 - ind->w / 2, l->y[item] + l->scaled[item].h / 2 - ind->h / 2,
+                   (unsigned)(170 + 85 * pulse));
+    }
+    for (int i = 1; i <= 3; i++) blit_alpha(dst, stride, &l->scaled[i], l->x[i], l->y[i], i == item ? 255 : 255);
+    if (!l->scaled[4].px) frame(dst, stride, l->x[item], l->y[item], l->scaled[item].w, l->scaled[item].h, 2, GOLD, (unsigned)(120 + 100 * pulse));
+    if (fade < 1.0f) {
+        const unsigned k = (unsigned)(256 * fade);
+        for (int y = 0; y < MENU_H; y++) for (int x = 0; x < MENU_W; x++) dst[y * stride + x] = scale(dst[y * stride + x], k);
+    }
+}
+
+/* teks berskala (sampel terdekat dari font_text) */
+static void text_scaled(uint32_t *dst, int stride, const MenuFont *f, int x, int y, const char *s, float k, uint32_t color) {
+    const uint32_t col = rgb(color);
+    float fx = (float)x;
+    for (; *s; s++) {
+        const unsigned c = (unsigned char)*s;
+        if (c < 32 || c >= 127) continue;
+        const MenuGlyph *g = &f->g[c - 32];
+        const int gw = (int)(g->w * k + 0.5f), gh = (int)(g->h * k + 0.5f);
+        for (int gy = 0; gy < gh; gy++) {
+            const int py = y + (int)(g->y * k) + gy; if (py < 0 || py >= MENU_H) continue;
+            for (int gx = 0; gx < gw; gx++) {
+                const int px = (int)fx + (int)(g->x * k) + gx; if (px < 0 || px >= MENU_W) continue;
+                const int sx = (int)(gx / k), sy = (int)(gy / k);
+                if (sx >= g->w || sy >= g->h) continue;
+                const unsigned a = f->px[g->off + sy * g->w + sx];
+                if (a) dst[py * stride + px] = blend(dst[py * stride + px], col, a);
+            }
+        }
+        fx += g->adv * k;
+    }
+}
+static int text_width_scaled(const MenuFont *f, const char *s, float k) { return (int)(text_width(f, s) * k); }
+
+/* [belum pasti] arti nilai gap di tabel kredit eboot: dipakai sebagai jarak tambahan dalam satuan tinggi baris */
+#define CREDIT_BASE 0.85f
+float menu_credits_height(const MenuCreditLine *lines, int count) {
+    float h = 0;
+    for (int i = 0; i < count; i++) {
+        int extra = 0;
+        for (const char *t = lines[i].text; *t; t++) extra += *t == '\n';
+        h += font_text.height * lines[i].scale * CREDIT_BASE * (1.0f + extra + lines[i].gap * 0.5f);
+    }
+    return h;
+}
+void menu_draw_credits(const MenuOriginalLayout *l, const MenuCreditLine *lines, int count, float scroll, uint32_t *dst, int stride) {
+    const MenuImage *bg = l->scaled[5].px ? &l->scaled[5] : &l->scaled[0];
+    for (int y = 0; y < MENU_H; y++) {
+        const uint32_t *src = bg->px + y * MENU_W;
+        uint32_t *row = dst + y * stride;
+        for (int x = 0; x < MENU_W; x++) row[x] = scale(src[x], l->scaled[5].px ? 256 : 110);
+    }
+    float y = MENU_H - scroll;
+    for (int i = 0; i < count && y < MENU_H; i++) {
+        const float k = lines[i].scale * CREDIT_BASE, lh = font_text.height * k;
+        /* teks bisa lebih dari satu baris ('\n') */
+        const char *t = lines[i].text; char buf[160];
+        while (*t) {
+            const char *e = strchr(t, '\n'); size_t n = e ? (size_t)(e - t) : strlen(t);
+            if (n >= sizeof buf) n = sizeof buf - 1;
+            memcpy(buf, t, n); buf[n] = 0;
+            if (y + lh > 0 && y < MENU_H) text_scaled(dst, stride, &font_text, MENU_W / 2 - text_width_scaled(&font_text, buf, k) / 2, (int)y, buf, k, i ? 0xF0E6D0 : GOLD);
+            t += n; if (*t == '\n') { t++; y += lh; }
+        }
+        y += lh * (1.0f + lines[i].gap * 0.5f);
+    }
+    const char *hint = "(B) Kembali";
+    text(dst, stride, &font_text, MENU_W - 60 - text_width(&font_text, hint), MENU_H - 40, hint, 0xD8D0C0, 220);
+}
