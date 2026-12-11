@@ -208,14 +208,15 @@ void menu_draw(const MenuState *m, int sel, uint32_t *dst, int stride, const cha
 }
 
 /* ================= tampilan launcher asli =================
-   Gambar: System/AppSel_Bg_US.tga dkk. dari dump pengguna. Layar Vita 960x544 direntang ke 1280x720 seperti saat
-   launcher asli berjalan di port. Posisi pusat ikon (koordinat Vita) diukur dari tangkapan layar launcher asli yang
-   berjalan (bukan dari kode eboot — perhitungan posisi di eboot fn_860022B8 memakai matriks 3D dan belum diurai):
-     God of War (268, 277), God of War II (676, 278), Credits (477, 409).
+   Gambar: System/AppSel_Bg_US.tga dkk. dari dump pengguna (latar 960x540 24-bit, ikon 32-bit). Layar Vita 960x544
+   direntang ke 1280x720 seperti saat launcher asli berjalan di port. Posisi pusat ikon (koordinat Vita) dicocokkan
+   piksel demi piksel antara ikon asli dan tangkapan layar launcher asli (galat rata-rata 5-6 dari 255, JPEG):
+     God of War (278, 278), God of War II (682, 278) = 480 -+ 202; Credits (480, 408).
+   (Perhitungan posisi di kode eboot fn_860022B8 memakai matriks 3D dan belum diurai.)
    Selection_Indicator.tga digambar di tengah ikon terpilih [belum pasti: bentuk/posisi indikator asli belum diukur]. */
 #define VITA_W 960.0f
 #define VITA_H 544.0f
-static const float orig_center[4][2] = { { 0, 0 }, { 268.0f, 277.0f }, { 676.0f, 278.0f }, { 477.0f, 409.0f } };
+static const float orig_center[4][2] = { { 0, 0 }, { 278.0f, 278.0f }, { 682.0f, 278.0f }, { 480.0f, 408.0f } };
 
 static void scale_image(const MenuImage *src, MenuImage *dst, int w, int h) {   /* bilinear, mempertahankan alpha */
     dst->w = w; dst->h = h; dst->px = malloc(sizeof(uint32_t) * (size_t)w * h);
