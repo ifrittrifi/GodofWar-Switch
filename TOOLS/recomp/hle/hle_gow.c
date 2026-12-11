@@ -176,8 +176,13 @@ static int gow_magic_addr(int g, uint32_t *cur, float *max) {
      challenge dan bonus. (Kode debug game sendiri di fn_8306E1C4/fn_8306F330 memanggil fn_83071406(0xFFFFFFFF).)
      ChallengeUnlocked +0x158 = jumlah challenge terbuka (fn_83070C2C/fn_8306E4EA, maks 7).
      Percobaan pertama yang salah (inventaris HUD +0x7C..0xA8 / +0x260..0x280) membuat game abort (00000105).
-     UrnsAvailable +0x20C disalin dari [0x832EB054] (bendera mode yang di-nol-kan saat game baru), bukan kepemilikan guci:
-     tidak disentuh. */
+     Urns of Power (6): kepemilikan = bit 0x40000<<i di kata inventaris [0x832EC198+0x54] (fn_8304EE34 mengisi
+       UrnStatus1..6 HUD +0x284..+0x298: 0 tidak punya, 1 punya, 2 aktif bila bit 2<<i di [0x832EC198+0x9D]).
+       Mengaktifkan hanya bisa di Bonus Play: UrnsAvailable HUD +0x20C = [0x832EB054] (fn_83009256(1) saat Bonus Play
+       dimulai, di-nol-kan saat game baru); fn_8304F996 (saat Bonus Play mulai dan saat menu status ditutup, fn_830573C2)
+       menyalakan efek guci yang dimiliki+aktif hanya bila [0x832EB054]|[0x832EB078]. Saat Bonus Play mulai fn_8304FE98
+       memuat inventaris tamat tingkat tertinggi dan menambah guci 0x400000/0x800000 bila kata buka-kunci bit 0x10/0x20.
+       Cheat: inventaris |= 0xFC0000 (keenam guci dimiliki). [0x832EB054] tidak disentuh (mengubah mode permainan). */
 #ifdef __SWITCH__
 int switch_config(const char *key);   /* switch_setup.c */
 #else
@@ -190,6 +195,7 @@ static void gow_unlock_tick(int g) {
         if (guest_ptr_ok(hud)) { ST32(hud + 0x1AC, 3); ST32(hud + 0x1B0, 1); }
     } else {
         ST32(0x832EC6CCu, LD32(0x832EC6CCu) | 0x1FFu);
+        ST32(0x832EC198u + 0x54, LD32(0x832EC198u + 0x54) | 0xFC0000u);   /* Urns of Power 1..6 dimiliki */
         const uint32_t hud = LD32(0x832CB1B8u);
         if (!guest_ptr_ok(hud)) return;
         ST32(hud + 0x200, 3);                                   /* DifficultyBeaten */

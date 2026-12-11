@@ -29,7 +29,8 @@ pratinjau di PC: `TOOLS/menu/preview.c`, `TOOLS/menu/preview_asli.c`.
 
 Cheat di `config.ini`: `regen_health=` dan `regen_magic=` menambah health/magic Kratos tiap 1 detik sebanyak
 persen dari nilai maksimum (0.1 sampai 100.0); `0.0` = mati. `unlock_everything=true` membuka kostum, tingkat kesulitan, dan
-bonus God of War; di God of War II kostum, tingkat kesulitan, challenge, dan bonus (ikut tersimpan ke save saat game menyimpan).
+bonus God of War; di God of War II kostum, tingkat kesulitan, challenge, bonus, dan keenam Urns of Power (diaktifkan dari menu status saat
+Bonus Play, sesuai aturan game) (ikut tersimpan ke save saat game menyimpan).
 
 Saat film (cutscene Bink) berjalan, tombol **+** melewati film (game memakai jalur selesai film normalnya).
 
