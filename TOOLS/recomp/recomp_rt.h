@@ -98,6 +98,10 @@ static inline float FRSQRTS(float a, float b) { return NEON_ZERO_TIMES_INF(a, b)
 
 /* ldrex/strex: monitor per-CPU + CAS host. Beda dari hardware: ABA tidak terdeteksi (umum untuk emulasi). */
 static inline uint32_t EXCL_MON(CPU *c, uint32_t a) { c->excl_addr = a; c->excl_valid = 1; c->excl_val = __atomic_load_n((uint32_t *)(MEM + a), __ATOMIC_SEQ_CST); return a; }
+/* ldrexh/ldrexb: muatan atomik seukuran operand. Muatan 32-bit di alamat kelipatan 2 (bukan 4) membuat alignment fault
+   di AArch64 (gow1 fn_81117160 @0x8111720A: ldrexh di 0x908DB662, crash esr 0x92000021). */
+static inline uint32_t EXCL_MON16(CPU *c, uint32_t a) { c->excl_addr = a; c->excl_valid = 1; c->excl_val = __atomic_load_n((uint16_t *)(MEM + a), __ATOMIC_SEQ_CST); return a; }
+static inline uint32_t EXCL_MON8(CPU *c, uint32_t a) { c->excl_addr = a; c->excl_valid = 1; c->excl_val = __atomic_load_n(MEM + a, __ATOMIC_SEQ_CST); return a; }
 static inline uint32_t STREX(CPU *c, uint32_t a, uint32_t v) {
     if (!c->excl_valid || c->excl_addr != a) return 1;
     c->excl_valid = 0;

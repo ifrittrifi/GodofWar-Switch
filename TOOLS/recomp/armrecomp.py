@@ -426,7 +426,7 @@ def tr(fn, addr, size, mn, opstr, raw):
         E(f"{{ uint32_t _a = {a}; ST32(_a, {R(t1)}); ST32(_a + 4, {R(t2)}); {wb or ''} }}")
     elif base in ("ldrex", "ldrexb", "ldrexh"):
         t = reg(ops[0]); a, _, _ = mem_operand(ops[1], addr)
-        E(f"{R(t)} = {dict(ldrex='LD32', ldrexb='LD8', ldrexh='LD16')[base]}(EXCL_MON(c, {a}));")
+        E(f"{R(t)} = {dict(ldrex='LD32', ldrexb='LD8', ldrexh='LD16')[base]}({dict(ldrex='EXCL_MON', ldrexb='EXCL_MON8', ldrexh='EXCL_MON16')[base]}(c, {a}));")
     elif base == "ldrexd":
         t1, t2 = reg(ops[0]), reg(ops[1]); a, _, _ = mem_operand(ops[2], addr)
         E(f"{{ uint64_t _v = LDREXD(c, {a}); {R(t1)} = (uint32_t)_v; {R(t2)} = (uint32_t)(_v >> 32); }}")
