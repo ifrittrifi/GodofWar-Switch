@@ -166,23 +166,19 @@ static int gow_magic_addr(int g, uint32_t *cur, float *max) {
 /* ---- cheat unlock_everything (config.ini). Dari kode pemeriksa kunci menu:
    gow1 fn_810132A6: item terkunci bila bit tertentu di [0x812C2EE8] nol (0x7, 0x6, 0x4, 0x8, 0x10); fn_81063234 menurunkan
      variabel HUD ([0x812A681C]): Costumes_Unlocked [+0x1AC] = 3 bila bit 0x8, HardMode_Unlocked [+0x1B0] = 1 bila bit 0..2.
-   gow2 fn_830163FA (objek = HUD [0x832CB1B8], sama dengan objek teks menu fn_83015FE0): item terkunci bila bendera
-     [+0x7C..+0xA8] nol, atau hitungan [+0x260..+0x280] lebih kecil dari angka kedua nama item (1..9). */
+   gow2: belum ada. Percobaan pertama (bendera/hitungan di HUD [0x832CB1B8]+0x7C..0xA8 / +0x260..0x280) salah: menurut
+     nama variabel yang didaftarkan konstruktor HUD fn_83016FE0 itu Earth_Status.. GoldenFleece_Status dan
+     OlympusOrb_Count/Blades_Level.. Hammer_Level (inventaris), dan menulisnya membuat game abort (00000105). */
 #ifdef __SWITCH__
 int switch_config(const char *key);   /* switch_setup.c */
 #else
 static int switch_config(const char *key) { return getenv("GOW_UNLOCK_ALL") && !strcmp(key, "unlock_everything"); }
 #endif
 static void gow_unlock_tick(int g) {
-    if (g == 1) {
+    if (g == 1) {   /* gow2: belum (lihat di atas) */
         ST32(0x812C2EE8u, LD32(0x812C2EE8u) | 0x1Fu);
         const uint32_t hud = LD32(0x812A681Cu);
         if (guest_ptr_ok(hud)) { ST32(hud + 0x1AC, 3); ST32(hud + 0x1B0, 1); }
-    } else {
-        const uint32_t hud = LD32(0x832CB1B8u);
-        if (!guest_ptr_ok(hud)) return;
-        for (uint32_t o = 0x7C; o <= 0xA8; o += 4) ST32(hud + o, 1);
-        for (uint32_t o = 0x260; o <= 0x280; o += 4) if ((int32_t)LD32(hud + o) < 9) ST32(hud + o, 9);
     }
 }
 static void gow_cheat_tick(void) {
