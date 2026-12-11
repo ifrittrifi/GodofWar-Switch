@@ -183,6 +183,20 @@ static int gow_magic_addr(int g, uint32_t *cur, float *max) {
        menyalakan efek guci yang dimiliki+aktif hanya bila [0x832EB054]|[0x832EB078]. Saat Bonus Play mulai fn_8304FE98
        memuat inventaris tamat tingkat tertinggi dan menambah guci 0x400000/0x800000 bila kata buka-kunci bit 0x10/0x20.
        Cheat: inventaris |= 0xFC0000 (keenam guci dimiliki). [0x832EB054] tidak disentuh (mengubah mode permainan). */
+/* ---- cheat unlimited_red_orb: red orb dijaga pada jumlah dari config.ini.
+   gow1: u16 [0x812C2764+0x68]; penyetel fn_8103F638 membatasi ke 60000 (0xEA60); HUD PowerOrb_Count +0x1D0 menyalin
+     nilai ini bila berbeda (fn_81016C24).
+   gow2: u32 [0x832EC198+0x70]; penyetel fn_83052E62 membatasi ke 999999 (0xF423F); HUD PowerOrb_Count +0x238 menyalin
+     nilai ini bila berbeda (fn_8301BF82). */
+static void gow_red_orb_tick(int g, long n) {
+    if (g == 1) { const uint32_t v = n > 60000 ? 60000 : (uint32_t)n; if (MEM[0x812C2764u + 0x68] != (v & 0xFF) || MEM[0x812C2764u + 0x69] != (v >> 8)) { MEM[0x812C2764u + 0x68] = v & 0xFF; MEM[0x812C2764u + 0x69] = v >> 8; } }
+    else { const uint32_t v = n > 999999 ? 999999 : (uint32_t)n; if (LD32(0x832EC198u + 0x70) != v) ST32(0x832EC198u + 0x70, v); }
+}
+#ifdef __SWITCH__
+long switch_config_red_orb(void);   /* switch_setup.c */
+#else
+static long switch_config_red_orb(void) { const char *e = getenv("GOW_RED_ORB"); return e ? atol(e) : -1; }
+#endif
 #ifdef __SWITCH__
 int switch_config(const char *key);   /* switch_setup.c */
 #else
@@ -212,6 +226,9 @@ static void gow_cheat_tick(void) {
         static unsigned n;
         if (!(n++ % 30)) gow_unlock_tick(g);   /* +-sekali per detik (pembacaan tombol tiap frame) */
     }
+    static long orb = -2;
+    if (orb == -2) { orb = switch_config_red_orb(); if (orb >= 0) fprintf(stderr, "[cheat] red orb tetap %ld\n", orb); }
+    if (orb >= 0) gow_red_orb_tick(g, orb);
     static float hp, mp; static int loaded;
     if (!loaded) {
         loaded = 1; hp = switch_config_regen(0); mp = switch_config_regen(1);
