@@ -390,6 +390,7 @@ static volatile u32 heartbeat;
 static Thread stall_thread_handle;
 void switch_heartbeat(void) { heartbeat++; }   /* dipanggil tiap frame game (frame_vulkan.cpp) */
 
+void hle_dump_locks(void);   /* hle_kernel.c */
 static void stall_dump(void) {
     static Handle handles[MAX_TRACKED];
     static char names[MAX_TRACKED][32];
@@ -422,6 +423,7 @@ static void stall_dump(void) {
         svcSetThreadActivity(handles[i], ThreadActivity_Runnable);
     }
     stall_dumping = 0;
+    hle_dump_locks();
     for (unsigned i = 0; i < count; i++) {
         if (!chain[i][0]) { fprintf(stderr, "[macet] %u %s tidak bisa dibaca (sudah selesai?)\n", i, names[i][0] ? names[i] : "tanpa-nama"); continue; }
         fprintf(stderr, "[macet] %u %s cpu=%u%% alamat", i, names[i][0] ? names[i] : "tanpa-nama", load[i]);

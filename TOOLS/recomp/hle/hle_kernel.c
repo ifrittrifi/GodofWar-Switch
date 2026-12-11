@@ -421,7 +421,8 @@ static volatile int main_ready;
 static void main_init(void) { main_tid = kalloc(K_THREAD, "main"); kobj[main_tid].started = 1; __atomic_store_n(&main_ready, 1, __ATOMIC_RELEASE); }
 /* jalur cepat: pthread_once memakai mutex dan jadi macet saat banyak thread memanggilnya */
 #define ENSURE_MAIN() do { if (__builtin_expect(!__atomic_load_n(&main_ready, __ATOMIC_ACQUIRE), 0)) pthread_once(&main_once, main_init); } while (0)
-void hle_thread_attach_main(CPU *c) { ENSURE_MAIN(); tls_cpu = c; tls_tid = main_tid; kobj[main_tid].cpu = c; }
+static pthread_t main_pthread;
+void hle_thread_attach_main(CPU *c) { ENSURE_MAIN(); tls_cpu = c; tls_tid = main_tid; kobj[main_tid].cpu = c; main_pthread = pthread_self(); }
 
 #ifdef __SWITCH__
 void switch_spread_thread(const char *role, int preferred);   /* switch_setup.c */
@@ -759,4 +760,20 @@ void hlen_sceKernelFindMemBlockByAddr(CPU *c) {   /* (addr, size) -> UID */
     for (int i = 1; i < MAX_K; i++)
         if (kobj[i].type == K_MEMBLOCK && a >= kobj[i].base && a - kobj[i].base < kobj[i].size) { c->r[0] = uid_of(i); return; }
     c->r[0] = 0x80020006u;
+}
+
+/* diagnostik macet (switch_setup.c stall_dump): mutex/lwmutex yang sedang dimiliki dan pemiliknya */
+void hle_dump_locks(void) {
+    int n = 0;
+    for (int i = 1; i < MAX_K; i++) {
+        KObj *o = &kobj[i];
+        if ((o->type != K_LWMUTEX && o->type != K_MUTEX) || !o->owned) continue;
+        const char *owner = "?";
+        for (int t = 1; t < MAX_K; t++)
+            if (kobj[t].type == K_THREAD && kobj[t].started && !kobj[t].finished && t != main_tid && pthread_equal(kobj[t].th, o->owner)) { owner = kobj[t].name; break; }
+        if (!strcmp(owner, "?") && main_ready && pthread_equal(main_pthread, o->owner)) owner = "utama";
+        fprintf(stderr, "[macet] kunci %s '%s' count=%d rekursif=%d pemilik=%s\n", o->type == K_LWMUTEX ? "lwmutex" : "mutex", o->name, o->count, o->recursive, owner);
+        n++;
+    }
+    fprintf(stderr, "[macet] %d kunci sedang dimiliki\n", n);
 }
