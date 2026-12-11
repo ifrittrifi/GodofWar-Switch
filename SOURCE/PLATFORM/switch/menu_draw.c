@@ -256,13 +256,13 @@ int menu_original_prepare(MenuOriginalLayout *l, const MenuImage *img) {
             l->y[i] = (int)(orig_center[i][1] * ky) - l->scaled[i].h / 2;
         }
     }
-    /* Selection_Indicator.tga (264x176, bilah atas dan bawah). Diukur dari tangkapan layar asli dengan God of War II
-       terpilih: lebar = ukuran asli, tinggi direntang hingga bilah membingkai ikon (176 -> +-151 piksel Vita untuk
-       ikon setinggi 148), pusat = pusat ikon. Tinggi untuk ikon lain = tinggi ikon + 3 [belum pasti: hanya GoW II yang
-       sudah diukur]. */
+    /* Selection_Indicator.tga (264x176, bilah atas dan bawah), direntang per ikon. Ukuran (piksel Vita) dicocokkan
+       dengan tangkapan layar asli tiap pilihan (ikon US): God of War 296x131, God of War II 296x150, Credits 219x97,
+       berpusat di pusat ikon. */
+    static const float ind_size[3][2] = { { 296.0f, 131.0f }, { 296.0f, 150.0f }, { 219.0f, 97.5f } };
     if (img[4].px)
         for (int i = 0; i < 3; i++)
-            scale_image(&img[4], &l->indicator[i], (int)(img[4].w * kx + 0.5f), (int)((img[1 + i].h + 3) * ky + 0.5f));
+            scale_image(&img[4], &l->indicator[i], (int)(ind_size[i][0] * kx + 0.5f), (int)(ind_size[i][1] * ky + 0.5f));
     return 1;
 }
 void menu_original_free(MenuOriginalLayout *l) {
