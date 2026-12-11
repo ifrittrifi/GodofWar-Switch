@@ -76,13 +76,13 @@ static int original_menu(Framebuffer *fb, PadState *pad) {
         const u64 k = padGetButtonsDown(pad);
         if (credits) {
             scroll += 1.0f + ((padGetButtons(pad) & HidNpadButton_AnyDown) ? 6.0f : 0.0f);
-            if ((k & (HidNpadButton_B | HidNpadButton_A | HidNpadButton_Plus)) || scroll > credits_h + MENU_H) credits = 0;
+            if ((k & (HidNpadButton_A | HidNpadButton_Plus)) || scroll > credits_h + MENU_H) credits = 0;
         } else {
             if (k & HidNpadButton_AnyLeft) sel = sel == 1 ? 0 : sel;
             if (k & HidNpadButton_AnyRight) sel = sel == 0 ? 1 : sel;
             if (k & HidNpadButton_AnyDown) sel = 2;
             if (k & HidNpadButton_AnyUp) sel = sel == 2 ? 0 : sel;
-            if (k & HidNpadButton_A) {
+            if (k & HidNpadButton_B) {
                 if (sel < 2) { chosen = sel; break; }
                 if (nlines) { credits = 1; scroll = 0; }
             }
@@ -125,7 +125,7 @@ static int fallback_menu(Framebuffer *fb, PadState *pad) {
         if (k & HidNpadButton_AnyDown) sel = 2;
         if (k & HidNpadButton_AnyUp) sel = sel == 2 ? 0 : sel;
         if (sel != before) dirty = 2;
-        if (k & HidNpadButton_A) { chosen = sel; break; }
+        if (k & HidNpadButton_B) { chosen = sel; break; }
         if (k & HidNpadButton_Plus) break;
         if (menu_step(&m, sel)) dirty = 2;
         if (dirty) {   /* dua buffer: gambar ulang dua kali setelah berubah */

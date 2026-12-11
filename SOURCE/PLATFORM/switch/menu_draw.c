@@ -193,7 +193,7 @@ void menu_draw(const MenuState *m, int sel, uint32_t *dst, int stride, const cha
         text_center(dst, stride, &font_text, MENU_W / 2, y + 10, label, a > 0.5f ? 0xFFFFFF : 0xC8BEB0, 255);
     }
 
-    const char *hint = "(A) Mulai    (+) Keluar    Arah: pilih    Saat film: (+) lewati";
+    const char *hint = "(B) Mulai    (+) Keluar    Arah: pilih    Saat film: (+) lewati";
     text_center(dst, stride, &font_text, MENU_W / 2, MENU_H - 40, hint, 0xD8D0C0, 230);
     if (message && *message) text_center(dst, stride, &font_text, MENU_W / 2, CARD_Y - 40, message, 0xFF8070, 255);
     if (!m->cover[0].px || !m->cover[1].px) {
@@ -358,6 +358,6 @@ void menu_draw_credits(const MenuOriginalLayout *l, const MenuCreditLine *lines,
         }
         y += lh * (1.0f + lines[i].gap * 0.5f);
     }
-    const char *hint = "(B) Kembali";
+    const char *hint = "(A) Kembali";
     text(dst, stride, &font_text, MENU_W - 60 - text_width(&font_text, hint), MENU_H - 40, hint, 0xD8D0C0, 220);
 }
