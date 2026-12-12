@@ -22,7 +22,7 @@ Saat aplikasi dibuka muncul menu awal yang meniru launcher asli: latar, logo God
 Credits diambil saat jalan dari `PCSA00126/System.psarc` milik dump sendiri (kredit dari `eboot.elf`), tidak ada
 gambar game di NRO. Game yang dipilih langsung dijalankan dalam satu kali jalan, satu NRO. Bila gambar itu tidak ada
 dipakai tampilan pengganti (latar `sce_sys/pic0.png`, sampul opsional `sampul/gow1.png`/`gow2.png`, tombol launcher
-Vita). Pilihan terakhir diingat di `pilihan_menu.txt`; menu dimatikan dengan `menu_awal=false` di `config.ini`.
+Vita). Pilihan terakhir diingat di `pilihan_menu.txt`; menu selalu tampil (tidak bisa dimatikan dari `config.ini`).
 Bila memakai launcher Vita, `sceAppMgrLoadExec("app0:GOW1.self")` menyimpan pilihan ke `program_berikutnya.txt`
 lalu aplikasi ditutup; saat dibuka lagi game itu langsung berjalan. Font menu: DejaVu (`TOOLS/menu/DEJAVU_LICENSE`);
 pratinjau di PC: `TOOLS/menu/preview.c`, `TOOLS/menu/preview_asli.c`.

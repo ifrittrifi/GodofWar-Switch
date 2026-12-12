@@ -64,7 +64,6 @@ enum { DISPLAY, PERFORMANCE, CHEATS, DIAGNOSTICS, GROUP_COUNT };
 static const char *const group_title[GROUP_COUNT] = { "DISPLAY", "PERFORMANCE", "CHEATS", "DIAGNOSTICS (biarkan false saat bermain biasa)" };
 /* urutan tabel = urutan di berkas; entri satu kelompok harus berurutan */
 static struct { const char *key; int value, group; const char *note; } config[] = {
-    { "menu_awal", 1, DISPLAY, "true = menu pilih game (God of War / God of War II / launcher Vita) saat aplikasi dibuka" },
     { "fps_counter", 1, DISPLAY, "true = tampilkan FPS di kiri atas (angka hijau, kotak hitam)" },
     { "surface_sync", 0, DISPLAY, "true = salin hasil render ke memori game; hanya untuk resolution bulat" },
     { "zcull", 1, PERFORMANCE, "Vulkan: ZCULL (penolakan depth awal di GPU); false = kembali ke clear depth lewat transfer" },
@@ -87,7 +86,7 @@ static float resolution = 1.5f;   /* pengali resolusi render, kelipatan 0,25 (se
 
 /* perbaikan tampilan yang selalu aktif dan tidak ada di config.ini */
 int switch_config(const char *key) {
-    if (!strcmp(key, "aim_fix") || !strcmp(key, "shadow_edge_fix")) return 1;
+    if (!strcmp(key, "aim_fix") || !strcmp(key, "shadow_edge_fix") || !strcmp(key, "menu_awal")) return 1;   /* menu awal selalu aktif */
     for (unsigned i = 0; i < CONFIG_COUNT; i++)
         if (!strcmp(config[i].key, key)) return config[i].value;
     return 0;
