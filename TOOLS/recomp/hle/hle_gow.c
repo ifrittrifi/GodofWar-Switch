@@ -309,14 +309,15 @@ uint32_t gow_video_skip_poll(uint32_t buttons) {
     const int g = rt_program_id;
     if (g != 1 && g != 2) return 0;
     /* Setelah film dilewati, START dan silang (Switch B) diabaikan 2 detik: tekanan ganda tidak ikut melewati film
-       berikutnya (DeathKratos.bk2 terlewat di frame 1 setelah ZeusIntoEagle.bk2 dilewati) dan tidak masuk ke game. */
+       berikutnya (DeathKratos.bk2 terlewat di frame 1 setelah ZeusIntoEagle.bk2 dilewati). Hanya selama film: gameplay
+       tidak terpengaruh. */
     static struct timespec last_skip;
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
     const int guard = last_skip.tv_sec &&
         (now.tv_sec - last_skip.tv_sec) * 1000LL + (now.tv_nsec - last_skip.tv_nsec) / 1000000 < 2000;
     const uint32_t hidden = guard ? (SKIP_BUTTON | 0x4000u) : 0;
     const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
-    if (!bink) { gow_jump_tick(g, buttons & ~hidden); return hidden; }
+    if (!bink) { gow_jump_tick(g, buttons); return 0; }   /* di luar film tidak ada tombol yang diabaikan */
     /* START juga diabaikan di 15 frame pertama film */
     if ((pressed & SKIP_BUTTON) && !guard && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15) {
         last_skip = now;
