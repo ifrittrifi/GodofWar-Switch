@@ -77,7 +77,6 @@ static struct { const char *key; int value, group; const char *note; } config[] 
     { "profil_pc", 0, DIAGNOSTICS, "sampel PC tiap 2 ms ([prof]); memperlambat game, hanya untuk analisis performa" },
     { "log_io", 0, DIAGNOSTICS, "catat pembukaan file (memperlambat loading)" },
     { "log_net", 0, DIAGNOSTICS, "catat panggilan jaringan" },
-    { "log_lompat", 0, DIAGNOSTICS, "catat perubahan data Kratos saat tombol lompat (B) ditekan; untuk mencari data lompat ganda" },
 };
 #define CONFIG_COUNT (sizeof config / sizeof config[0])
 #define RESOLUSI_MIN 1.0f
