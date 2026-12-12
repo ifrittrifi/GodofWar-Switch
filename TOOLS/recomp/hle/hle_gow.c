@@ -226,7 +226,11 @@ static void gow_unlock_tick(int g) {
    Batas waktu: pemicu juga mensyaratkan kecepatan vertikal di antara dua batas (saat jatuh makin cepat, lompat ganda
    ditolak): gow2 fn_8305C248: [k+0xE4] < [[k+0x3AC]+0x80]*16 dan > [[k+0x3AC]+0x84]*16; gow1 fn_8104B862:
    [k+0xDC] < [[[k+0x2FC]+8]+0xCC]*16 dan > [[[k+0x2FC]+8]+0xD0]*16. Bila di luar, kecepatan vertikal diset ke tengah
-   rentang itu (lompat ganda lalu menulis kecepatannya sendiri). */
+   rentang itu (lompat ganda lalu menulis kecepatannya sendiri).
+   Hanya bila game sendiri mengizinkan lompat: gow2 fn_8305C248 keluar bila [k+0x3A8] bit 1 nol dan tidak memulai lompat
+   ganda bila [k+0x36C] bit 0x100 nol; gow1 fn_8104B862 keluar bila [k+0x2F8] bit 1 nol (+ kemampuan [k+0x2C4] bit 0x40).
+   Saat adegan skrip (kontrol dimatikan) dan selama film, cheat tidak menyentuh apa pun: sebelumnya kecepatan Kratos
+   ikut diubah saat adegan sehingga alur adegan (mis. setelah DeathColossus.bk2) rusak. */
 static void gow_jump_window(uint32_t vy_addr, uint32_t p, uint32_t hi_off, uint32_t lo_off) {
     if (!guest_ptr_ok(p)) return;
     const float hi = ldf(p + hi_off) * 16.0f, lo = ldf(p + lo_off) * 16.0f, vy = ldf(vy_addr);
@@ -245,6 +249,7 @@ static void gow_jump_tick(int g, uint32_t buttons) {
     if (g == 1) {
         const uint32_t st = LD32(k + 0x160) & 0xFF;
         if (!(st & 0xC)) return;   /* di udara: bit 4 atau 8, syarat pemicu */
+        if (!(LD32(k + 0x2F8) & 1u) || !(LD32(k + 0x2C4) & 0x40u)) return;   /* lompat diizinkan + kemampuan lompat ganda */
         const uint32_t f = LD32(k + 0x2C0);
         if (f & 0x18u) ST32(k + 0x2C0, f & ~0x18u);
         const uint32_t t = LD32(k + 0x2FC);
@@ -252,6 +257,7 @@ static void gow_jump_tick(int g, uint32_t buttons) {
         return;
     }
     if (!(LD32(k + 0x168) & 0xC)) return;   /* di udara: bit 4 (naik) atau 8 (jatuh), syarat pemicu */
+    if (!(LD32(k + 0x3A8) & 1u) || !(LD32(k + 0x36C) & 0x100u)) return;   /* lompat diizinkan + kemampuan lompat ganda */
     const uint32_t f16c = LD32(k + 0x16C), f368 = LD32(k + 0x368);
     if (f16c & 0x1000000u) ST32(k + 0x16C, f16c & ~0x1000000u);
     if (f368 & 4u) ST32(k + 0x368, f368 & ~4u);
@@ -298,14 +304,14 @@ static void gow_cheat_tick(void) {
 /* dipanggil hle_sys.c setiap pembacaan tombol; mengembalikan tombol yang disembunyikan dari game */
 uint32_t gow_video_skip_poll(uint32_t buttons) {
     gow_cheat_tick();
-    if (rt_program_id == 1 || rt_program_id == 2) gow_jump_tick(rt_program_id, buttons);
     static uint32_t prev;
     const uint32_t pressed = buttons & ~prev; prev = buttons;
     const int g = rt_program_id;
     if (g != 1 && g != 2) return 0;
     const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
-    if (!bink) return 0;
-    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0) {
+    if (!bink) { gow_jump_tick(g, buttons); return 0; }
+    /* abaikan START di 15 frame pertama film: tekanan ganda saat melewati film sebelumnya ikut melewati film berikutnya */
+    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15) {
         ST32(obj + 0xF8, 1);
         fprintf(stderr, "[video] dilewati pada frame %u/%u\n", guest_ptr_ok(bink) ? LD32(bink + 0xC) : 0, guest_ptr_ok(bink) ? LD32(bink + 0x8) : 0);
     }
