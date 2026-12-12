@@ -32,7 +32,7 @@ persen dari nilai maksimum (0.1 sampai 100.0); `0.0` = mati. `unlock_everything=
 bonus God of War; di God of War II kostum, tingkat kesulitan, challenge, bonus, dan keenam Urns of Power (diaktifkan dari menu status saat
 Bonus Play, sesuai aturan game) (ikut tersimpan ke save saat game menyimpan). `unlimited_red_orb=false` = mati;
 angka = jumlah red orb yang dijaga tetap (maks God of War 60000, God of War II 999999). `unlimited_jump=true`:
-lompat ganda bisa diulang terus di udara (God of War II).
+lompat ganda bisa diulang terus di udara.
 
 Saat film (cutscene Bink) berjalan, tombol **+** melewati film (game memakai jalur selesai film normalnya).
 

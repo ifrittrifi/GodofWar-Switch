@@ -217,20 +217,30 @@ static void gow_unlock_tick(int g) {
         if ((int32_t)LD32(hud + 0x158) < 7) ST32(hud + 0x158, 7);         /* ChallengeUnlocked */
     }
 }
-/* ---- cheat unlimited_jump (gow2). Dari log_lompat + kode: fn_8305C0EA (mulai lompat ganda) menulis Kratos+0x168 = 4
-   (di udara), +0x16C |= 0x1000000 dan +0x368 |= 4; keduanya kembali 0 saat mendarat. Pemicu fn_8305C248 menolak bila
-   +0x368 bit 4 menyala. Saat tombol lompat (silang 0x4000) baru ditekan di udara, kedua tanda "sudah lompat ganda"
-   dihapus sebelum game membaca tombol itu, jadi lompat ganda tersedia lagi. gow1: data belum diukur. */
+/* ---- cheat unlimited_jump. Dari log_lompat + kode:
+   gow2: fn_8305C0EA (mulai lompat ganda) menulis Kratos+0x168 = 4 (di udara), +0x16C |= 0x1000000 dan +0x368 |= 4;
+     kembali 0 saat mendarat. Pemicu fn_8305C248 menolak bila +0x368 bit 4 menyala.
+   gow1: fn_8104B5DC (mulai lompat ganda) menulis +0x2C0 |= 0x18; +0x160 bita rendah 1 = di tanah, 4/8 = di udara.
+     Pemicu fn_8104B862 menolak bila +0x2C0 bit 0x10 menyala.
+   Saat tombol lompat (silang 0x4000) baru ditekan di udara, tanda "sudah lompat ganda" dihapus sebelum game membaca
+   tombol itu, jadi lompat ganda tersedia lagi. */
 static void gow_jump_tick(int g, uint32_t buttons) {
     static int on = -1; static uint32_t last;
-    if (on < 0) { on = switch_config("unlimited_jump"); if (on) fprintf(stderr, "[cheat] unlimited_jump aktif%s\n", g == 2 ? "" : " (God of War belum didukung)"); }
+    if (on < 0) { on = switch_config("unlimited_jump"); if (on) fprintf(stderr, "[cheat] unlimited_jump aktif\n"); }
     const int pressed = (buttons & 0x4000) && !(last & 0x4000); last = buttons;
-    if (!on || g != 2 || !pressed) return;
-    const uint32_t owner = LD32(0x832CBAE4u);
+    if (!on || !pressed) return;
+    const uint32_t owner = LD32(g == 1 ? 0x812A6FA4u : 0x832CBAE4u);
     if (!guest_ptr_ok(owner)) return;
     const uint32_t k = LD32(owner + 4);
     if (!guest_ptr_ok(k)) return;
-    if ((LD32(k + 0x168) & 0xFFFF) != 4) return;   /* hanya saat di udara */
+    if (g == 1) {
+        const uint32_t st = LD32(k + 0x160) & 0xFF;
+        if (st != 4 && st != 8) return;   /* hanya saat di udara */
+        const uint32_t f = LD32(k + 0x2C0);
+        if (f & 0x18u) ST32(k + 0x2C0, f & ~0x18u);
+        return;
+    }
+    if ((LD32(k + 0x168) & 0xFFFF) != 4) return;
     const uint32_t f16c = LD32(k + 0x16C), f368 = LD32(k + 0x368);
     if (f16c & 0x1000000u) ST32(k + 0x16C, f16c & ~0x1000000u);
     if (f368 & 4u) ST32(k + 0x368, f368 & ~4u);

@@ -73,7 +73,7 @@ static struct { const char *key; int value, group; const char *note; } config[] 
     { "async_pipeline", 1, PERFORMANCE, "Vulkan: kompilasi pipeline di latar (tanpa tersendat; objek baru bisa telat tampil beberapa frame)" },
     { "hash_hemat", 1, PERFORMANCE, "tekstur besar yang tidak berubah diperiksa tiap 4 frame saja; matikan bila ada tekstur yang salah tampil" },
     { "perf_report", 1, PERFORMANCE, "Vulkan: log [perf] tiap 600 frame (fps, draw, tunggu fence) + catat lonjakan > 70 ms" },
-    { "unlimited_jump", 0, CHEATS, "true = lompat ganda bisa diulang terus di udara (God of War II; God of War belum)" },
+    { "unlimited_jump", 0, CHEATS, "true = lompat ganda bisa diulang terus di udara" },
     { "unlock_everything", 0, CHEATS, "true = buka semua yang terkunci (kostum, tingkat kesulitan, challenge, bonus)" },
     { "profil_pc", 0, DIAGNOSTICS, "sampel PC tiap 2 ms ([prof]); memperlambat game, hanya untuk analisis performa" },
     { "log_io", 0, DIAGNOSTICS, "catat pembukaan file (memperlambat loading)" },
