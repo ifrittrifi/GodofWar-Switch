@@ -308,18 +308,22 @@ uint32_t gow_video_skip_poll(uint32_t buttons) {
     const uint32_t pressed = buttons & ~prev; prev = buttons;
     const int g = rt_program_id;
     if (g != 1 && g != 2) return 0;
-    const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
-    if (!bink) { gow_jump_tick(g, buttons); return 0; }
-    /* abaikan START di 15 frame pertama film: tekanan ganda saat melewati film sebelumnya ikut melewati film berikutnya */
+    /* Setelah film dilewati, START dan silang (Switch B) diabaikan 2 detik: tekanan ganda tidak ikut melewati film
+       berikutnya (DeathKratos.bk2 terlewat di frame 1 setelah ZeusIntoEagle.bk2 dilewati) dan tidak masuk ke game. */
     static struct timespec last_skip;
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
-    const long long since = (now.tv_sec - last_skip.tv_sec) * 1000LL + (now.tv_nsec - last_skip.tv_nsec) / 1000000;
-    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15
-        && (!last_skip.tv_sec || since >= 1500)) {   /* + 1.5 detik sejak lewati terakhir */
+    const int guard = last_skip.tv_sec &&
+        (now.tv_sec - last_skip.tv_sec) * 1000LL + (now.tv_nsec - last_skip.tv_nsec) / 1000000 < 2000;
+    const uint32_t hidden = guard ? (SKIP_BUTTON | 0x4000u) : 0;
+    const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
+    if (!bink) { gow_jump_tick(g, buttons & ~hidden); return hidden; }
+    /* START juga diabaikan di 15 frame pertama film */
+    if ((pressed & SKIP_BUTTON) && !guard && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15) {
         last_skip = now;
         ST32(obj + 0xF8, 1);
-        fprintf(stderr, "[video] dilewati pada frame %u/%u\n", guest_ptr_ok(bink) ? LD32(bink + 0xC) : 0, guest_ptr_ok(bink) ? LD32(bink + 0x8) : 0);
+        fprintf(stderr, "[video] dilewati pada frame %u/%u\n", LD32(bink + 0xC), LD32(bink + 0x8));
+        return SKIP_BUTTON | 0x4000u;
     }
-    return SKIP_BUTTON;   /* START tidak diteruskan ke game selama film */
+    return SKIP_BUTTON | hidden;   /* START tidak diteruskan ke game selama film */
 }
 
