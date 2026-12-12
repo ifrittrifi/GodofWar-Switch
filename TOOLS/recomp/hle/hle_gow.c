@@ -217,6 +217,24 @@ static void gow_unlock_tick(int g) {
         if ((int32_t)LD32(hud + 0x158) < 7) ST32(hud + 0x158, 7);         /* ChallengeUnlocked */
     }
 }
+/* ---- cheat unlimited_jump (gow2). Dari log_lompat + kode: fn_8305C0EA (mulai lompat ganda) menulis Kratos+0x168 = 4
+   (di udara), +0x16C |= 0x1000000 dan +0x368 |= 4; keduanya kembali 0 saat mendarat. Pemicu fn_8305C248 menolak bila
+   +0x368 bit 4 menyala. Saat tombol lompat (silang 0x4000) baru ditekan di udara, kedua tanda "sudah lompat ganda"
+   dihapus sebelum game membaca tombol itu, jadi lompat ganda tersedia lagi. gow1: data belum diukur. */
+static void gow_jump_tick(int g, uint32_t buttons) {
+    static int on = -1; static uint32_t last;
+    if (on < 0) { on = switch_config("unlimited_jump"); if (on) fprintf(stderr, "[cheat] unlimited_jump aktif%s\n", g == 2 ? "" : " (God of War belum didukung)"); }
+    const int pressed = (buttons & 0x4000) && !(last & 0x4000); last = buttons;
+    if (!on || g != 2 || !pressed) return;
+    const uint32_t owner = LD32(0x832CBAE4u);
+    if (!guest_ptr_ok(owner)) return;
+    const uint32_t k = LD32(owner + 4);
+    if (!guest_ptr_ok(k)) return;
+    if ((LD32(k + 0x168) & 0xFFFF) != 4) return;   /* hanya saat di udara */
+    const uint32_t f16c = LD32(k + 0x16C), f368 = LD32(k + 0x368);
+    if (f16c & 0x1000000u) ST32(k + 0x16C, f16c & ~0x1000000u);
+    if (f368 & 4u) ST32(k + 0x368, f368 & ~4u);
+}
 /* ---- log_lompat (diagnosa): data lompat ganda belum ditemukan dari kode (animasi lompat dipilih dari data gerak).
    Setiap pembacaan tombol, isi objek Kratos 0x1000 byte dibandingkan dengan pembacaan sebelumnya; selama 60 bacaan
    setelah tombol lompat (silang Vita 0x4000 = B Switch) ditekan, kata 32-bit yang berubah dan tampak seperti hitungan
@@ -293,7 +311,7 @@ static void gow_cheat_tick(void) {
 /* dipanggil hle_sys.c setiap pembacaan tombol; mengembalikan tombol yang disembunyikan dari game */
 uint32_t gow_video_skip_poll(uint32_t buttons) {
     gow_cheat_tick();
-    if (rt_program_id == 1 || rt_program_id == 2) gow_jump_log(rt_program_id, buttons);
+    if (rt_program_id == 1 || rt_program_id == 2) { gow_jump_log(rt_program_id, buttons); gow_jump_tick(rt_program_id, buttons); }
     static uint32_t prev;
     const uint32_t pressed = buttons & ~prev; prev = buttons;
     const int g = rt_program_id;
