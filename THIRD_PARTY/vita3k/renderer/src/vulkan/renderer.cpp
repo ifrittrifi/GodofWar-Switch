@@ -382,7 +382,10 @@ VKState::VKState(int gpu_idx)
 
 bool VKState::init() {
     shader_version = fmt::format("v{}", shader::CURRENT_VERSION);
-    features.use_mask_bit = true;
+    // Port GoW: bit mask GXM tidak dipakai. Mask hanya ditulis oleh program dari
+    // sceGxmShaderPatcherCreateMaskUpdateFragmentProgram, dan fungsi itu tidak diimpor eboot/gow1/gow2 (imports.tsv).
+    // Tanpa ini tiap fragmen membaca tekstur f_mask lalu bisa discard (early-Z ikut mati) tanpa pernah menolak apa pun.
+    features.use_mask_bit = false;
     return true;
 }
 
