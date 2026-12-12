@@ -6,7 +6,7 @@ Rekompilasi statis ARMv7 → C, HLE sistem Vita, dan perender Vulkan (NVK) lewat
 **Status:** God of War dan God of War II sudah teruji di konsol, umumnya 30 fps.
 
 ## Build (GitHub Actions, repository harus privat)
-`dump/PCSA00126boot.zip` berisi modul terdekripsi milik sendiri. Workflow `godofwar-nro` menghasilkan NRO
+`dump/` berisi modul terdekripsi milik sendiri: `eboot.elf`, `gow1.elf`, `gow2.elf`, `libc.elf`, `libfios2.elf`. Workflow `godofwar-nro` menghasilkan NRO
 `GodofWar-Switch`. MesaBO2-Switch harus mengizinkan akses dari repo ini (Settings → Actions → General → Access).
 
 ## Kartu SD

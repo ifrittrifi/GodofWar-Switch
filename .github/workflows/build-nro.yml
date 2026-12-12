@@ -25,10 +25,11 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/dump"
-          if ls src/dump/*.zip >/dev/null 2>&1; then
-            for z in src/dump/*.zip; do unzip -o -j -q "$z" '*.elf' -d "$RUNNER_TEMP/dump"; done
-          fi
-          if ls src/dump/*.elf >/dev/null 2>&1; then cp src/dump/*.elf "$RUNNER_TEMP/dump/"; fi
+          # dump/: eboot.elf, gow1.elf, gow2.elf, libc.elf, libfios2.elf (langsung, tanpa zip)
+          for m in eboot gow1 gow2 libc libfios2; do
+            [ -f "src/dump/$m.elf" ] || { echo "::error::tidak ada src/dump/$m.elf"; exit 1; }
+            cp "src/dump/$m.elf" "$RUNNER_TEMP/dump/"
+          done
           ls -l "$RUNNER_TEMP/dump"
 
       - name: Pasang dependensi
