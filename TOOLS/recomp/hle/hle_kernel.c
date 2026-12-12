@@ -571,7 +571,6 @@ static void delay_note(int tid, uint32_t lr, uint32_t sp, uint64_t ns) {
     pthread_mutex_unlock(&delay_mtx);
 }
 /* tulis lima pemanggil terbesar ke stderr lalu kosongkan; frames = jumlah frame pada jendela */
-void gow_bink_report(void);   /* hle_gow.c */
 void hle_delay_report(double frames) {
     pthread_mutex_lock(&delay_mtx);
     for (int k = 0; k < 10; k++) {
@@ -586,7 +585,6 @@ void hle_delay_report(double frames) {
     pthread_mutex_unlock(&delay_mtx);
     const uint64_t wn = __atomic_exchange_n(&serial_wait_ns, 0, __ATOMIC_RELAXED), wc = __atomic_exchange_n(&serial_wait_n, 0, __ATOMIC_RELAXED);
     if (wc) fprintf(stderr, "[fios] thread FIOS menunggu giliran (serialisasi): %.2f ms/frame (%.1f kali/frame)\n", wn / 1e6 / frames, wc / frames);
-    gow_bink_report();
 }
 static void delay_thread(CPU *c) {
     struct timespec t0, t1;

@@ -126,7 +126,6 @@ void hlen_sceFiosOverlayThreadSetDisabled02(CPU *c) { RET(0); }
    (thread "Bink Snd" gow1 fn_8114248C / gow2 fn_8317AF48). */
 extern int rt_program_id;   /* main_boot.c */
 static const uint32_t movie_obj[3] = { 0, 0x8143A938u, 0x83453250u };
-static const uint32_t bink_list[3] = { 0, 0x812B92F0u, 0x832E1318u };
 #define SKIP_BUTTON 0x0008u   /* START (tombol + Switch) */
 static int guest_ptr_ok(uint32_t a) { return a >= 0x81000000u && a < 0xE0000000u; }
 
@@ -313,29 +312,3 @@ uint32_t gow_video_skip_poll(uint32_t buttons) {
     return SKIP_BUTTON;   /* START tidak diteruskan ke game selama film */
 }
 
-/* laporan berkala (dari hle_delay_report): laju frame Bink dibanding laju file, restart suara dan frame dilompati.
-   Medan Bink (dari fungsi Bink di gow2): +0x8 jumlah frame, +0xC frame sekarang, +0x14/+0x18 laju (frame = [0x18]/[0x14] detik
-   per hitungan fn_8317A5BC), +0x46C jumlah restart suara (fn_8317A6E2), +0x4C4 frame dilompati (fn_8317A5BC), +0x40 suara siap. */
-void gow_bink_report(void) {
-    const int g = rt_program_id;
-    if (g != 1 && g != 2) return;
-    static uint32_t last_bink, last_frame, last_restart, last_skip;
-    static struct timespec last_t;
-    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
-    const uint32_t bink = LD32(bink_list[g]);
-    if (!guest_ptr_ok(bink)) { last_bink = 0; return; }
-    const uint32_t frame = LD32(bink + 0xC), total = LD32(bink + 0x8), num = LD32(bink + 0x14), den = LD32(bink + 0x18);
-    const uint32_t restart = LD32(bink + 0x46C), skip = LD32(bink + 0x4C4), ready = LD32(bink + 0x40);
-    /* trek suara pertama ([bink+0x154], BINKSND 0x180 byte): +0x3C dipakai BinkWait (fn_8317AD72) sebagai pengali waktu
-       frame (>>16), +0x4C mode trek; RADSS ada di trek+0x58: +0x36 jeda, +0x50 posisi tulis, +0x54 indeks baca */
-    const uint32_t trk = LD32(bink + 0x154);
-    uint32_t speed = 0, mode = 0, pause = 0, wpos = 0, rbuf = 0;
-    if (guest_ptr_ok(trk)) { speed = LD32(trk + 0x3C); mode = LD32(trk + 0x4C); pause = MEM[trk + 0x58 + 0x36]; wpos = LD32(trk + 0x58 + 0x50); rbuf = LD32(trk + 0x58 + 0x54); }
-    if (bink == last_bink) {
-        const double sec = (now.tv_sec - last_t.tv_sec) + (now.tv_nsec - last_t.tv_nsec) / 1e9;
-        fprintf(stderr, "[video] frame %u/%u | laju file %.2f fps, berjalan %.2f fps | restart suara +%u, frame dilompati +%u, suara-siap=%u\n",
-                frame, total, den ? (double)num / den : 0.0, sec > 0 ? (frame - last_frame) / sec : 0.0, restart - last_restart, skip - last_skip, ready);
-        fprintf(stderr, "[video]   trek: pengali-waktu=0x%X mode=%u | RADSS jeda=%u tulis=%u baca-buffer=%u\n", speed, mode, pause, wpos, rbuf);
-    } else fprintf(stderr, "[video] film baru: %u frame, laju %u/%u\n", total, num, den);
-    last_bink = bink; last_frame = frame; last_restart = restart; last_skip = skip; last_t = now;
-}
