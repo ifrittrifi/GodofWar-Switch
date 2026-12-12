@@ -3,8 +3,9 @@
 Rekompilasi statis ARMv7 → C, HLE sistem Vita, dan perender Vulkan (NVK) lewat SDK dari
 [MesaBO2-Switch](https://github.com/ifrittrifi/MesaBO2-Switch). Basis kode: Toukiden-Switch.
 
-**Status: belum teruji di konsol.** Di host x86_64 (tanpa GXM dan tanpa data game) launcher, GoW1, dan GoW2
-sudah jalan sampai inisialisasi GXM.
+**Status:** menu awal, God of War, dan God of War II sudah **teruji di konsol**: gameplay, film Bink, audio, dan
+cheat berjalan, umumnya 30 fps (resolusi 1.5×). Perubahan terakhir (pembatasan `unlimited_jump` saat adegan skrip
+dan pengaman lewati film) sudah ter-push, belum teruji di konsol.
 
 ## Isi dump dan alamat modul
 Semua modul di dump berbasis 0x81000000, jadi dipindah saat rekompilasi dan saat dimuat (relokasi diterapkan ulang):
@@ -32,9 +33,16 @@ persen dari nilai maksimum (0.1 sampai 100.0); `0.0` = mati. `unlock_everything=
 bonus God of War; di God of War II kostum, tingkat kesulitan, challenge, bonus, dan keenam Urns of Power (diaktifkan dari menu status saat
 Bonus Play, sesuai aturan game) (ikut tersimpan ke save saat game menyimpan). `unlimited_red_orb=false` = mati;
 angka = jumlah red orb yang dijaga tetap (maks God of War 60000, God of War II 999999). `unlimited_jump=true`:
-lompat ganda bisa diulang terus di udara.
+lompat ganda bisa diulang terus di udara tanpa batas waktu; hanya bekerja saat game sendiri mengizinkan lompat
+(tidak saat adegan skrip atau film, agar alur cerita seperti adegan setelah `DeathColossus` tidak rusak).
 
 Saat film (cutscene Bink) berjalan, tombol **+** melewati film (game memakai jalur selesai film normalnya).
+Tombol **+** diabaikan di 15 frame pertama film, dan **+** serta **B** diabaikan 2 detik setelah film dilewati, supaya
+tekanan ganda tidak ikut melewati film berikutnya. Pengaman ini hanya berlaku selama film; gameplay tidak terpengaruh.
+
+Audio: modul NGS Vita3K dilengkapi (envelope, jalur kering reverb, posisi stream ATRAC9, riwayat HEVAG/ADPCM), jadi
+suara skill God of War II tidak lagi berulang terus dan dengung bas sudah hilang. Suara yang hilang-muncul di awal
+cutscene God of War memang sama seperti di Vita asli.
 
 ## Build (GitHub Actions, repository harus privat)
 `dump/PCSA00126boot.zip` berisi modul terdekripsi milik pengguna. Workflow `godofwar-nro` menghasilkan artifact
@@ -53,6 +61,10 @@ Jalankan lewat *title override* (tahan R saat membuka game). `GodofWar-Switch.lo
 ## Kekurangan yang diketahui
 - Kontrol (seperti gow-collection-nx): B = ✕, A = ○, Y = □, X = △, L/R = L/R, ZL/ZR = L2/R2, + = Start, − = Select.
   Game dijalankan dalam mode PS TV (`sceKernelIsPSVitaTV` = 1) agar L2/R2 dibaca dari tombol, bukan layar sentuh.
+- Fps masih bisa turun ke ±23–25 di area dengan efek blur/glow berat (shader `aa17aa07`: penyaringan manual
+  permukaan render saat resolusi > 1.0).
+- Satu `sceGxmSetVertexStream ... INVALID_POINTER` muncul di log God of War II; belum diselidiki, belum terlihat
+  dampaknya.
 - Fungsi bertanda `[belum pasti]` di `TOOLS/recomp/hle/hle_gow.c` belum dibandingkan dengan Vita asli.
 
 ## Aturan data
