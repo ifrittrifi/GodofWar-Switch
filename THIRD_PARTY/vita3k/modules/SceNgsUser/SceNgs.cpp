@@ -652,13 +652,6 @@ EXPORT(Ptr<ngs::VoiceDefinition>, sceNgsVoiceDefGetTemplate1) {
     return ngs::get_voice_definition(emuenv.ngs, emuenv.mem, ngs::BussType::BUSS_NORMAL_PLAYER);
 }
 
-namespace ngs { bool diag_is_looper(void *v); void diag_unmark_looper(void *v); }
-static void ngs_diag(const char *what, ngs::Voice *voice, int result) {
-    if (!voice || !ngs::diag_is_looper(voice)) return;
-    static int n;
-    if (n++ < 300) std::fprintf(stderr, "[ngs-ulang] %s pada voice berulang %p: keadaan %d jeda=%d hasil=%d\n", what, static_cast<void *>(voice), static_cast<int>(voice->state), voice->is_paused, result);
-}
-
 static SceUInt32 ngsVoiceStateFromHLEState(const ngs::Voice *voice) {
     SceUInt32 state;
     switch (voice->state) {
@@ -875,13 +868,7 @@ EXPORT(SceInt32, sceNgsVoiceKeyOff, ngs::Voice *voice) {
     }
 
     // The next system update ends the voice and calls its finished callback, as games may hold their own locks here
-    const int st_before = static_cast<int>(voice->state);
-    const bool ok_off = voice->rack->system->voice_scheduler.off(emuenv.mem, voice);
-    ngs_diag("KeyOff", voice, ok_off);
-    if (!ok_off) {   // diagnosa suara berulang: KeyOff yang tidak berefek
-        static int n;
-        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] KeyOff diabaikan: voice %p keadaan %d jeda=%d\n", static_cast<void *>(voice), st_before, voice->is_paused);
-    }
+    voice->rack->system->voice_scheduler.off(emuenv.mem, voice);
 
     return SCE_NGS_OK;
 }
@@ -896,13 +883,7 @@ EXPORT(int, sceNgsVoiceKill, ngs::Voice *voice) {
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
     }
 
-    const int st_before = static_cast<int>(voice->state);
-    ngs_diag("Kill", voice, st_before);
-    ngs::diag_unmark_looper(voice);
-    if (!voice->rack->system->voice_scheduler.stop(emuenv.mem, voice)) {   // diagnosa suara berulang
-        static int n;
-        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] Kill diabaikan: voice %p keadaan %d\n", static_cast<void *>(voice), st_before);
-    }
+    voice->rack->system->voice_scheduler.stop(emuenv.mem, voice);
     voice->is_pending = false;
 
     return 0;
@@ -991,7 +972,6 @@ EXPORT(int, sceNgsVoicePause, ngs::Voice *voice) {
     if (voice->is_paused)
         return RET_ERROR(SCE_NGS_ERROR_INVALID_STATE);
 
-    ngs_diag("Pause", voice, 0);
     if (!voice->rack->system->voice_scheduler.pause(emuenv.mem, voice)) {
         return RET_ERROR(SCE_NGS_ERROR);
     }
@@ -1009,11 +989,8 @@ EXPORT(SceUInt32, sceNgsVoicePlay, ngs::Voice *voice) {
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
     }
 
-    ngs_diag("Play", voice, 0);
     voice->is_pending = true;
     if (!voice->rack->system->voice_scheduler.play(emuenv.mem, voice)) {
-        static int n;
-        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] Play gagal: voice %p keadaan %d (bukan AVAILABLE)\n", static_cast<void *>(voice), static_cast<int>(voice->state));
         return RET_ERROR(SCE_NGS_ERROR);
     }
     voice->is_pending = false;

@@ -24,19 +24,6 @@
 #include <cstring>
 
 namespace ngs {
-// diagnosa suara berulang: voice yang buffernya berulang >= 16 kali ditandai, aksi game pada voice itu dicatat
-static void *diag_loopers[64];
-bool diag_is_looper(void *v) {
-    for (void *p : diag_loopers) if (p == v) return true;
-    return false;
-}
-void diag_unmark_looper(void *v) {
-    for (void *&p : diag_loopers) if (p == v) p = nullptr;
-}
-static void diag_mark_looper(void *v) {
-    if (diag_is_looper(v)) return;
-    for (void *&p : diag_loopers) if (!p) { p = v; return; }
-}
 
 std::unique_ptr<ModuleLogicalState> PlayerModule::create_logical_state() const {
     return std::make_unique<PlayerLogicalState>();
@@ -104,14 +91,6 @@ void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
     for (int i = 0; i < SCE_NGS_PLAYER_MAX_BUFFERS && !new_data; i++)
         new_data = old_params->buffer_params[i].buffer.address() != new_params->buffer_params[i].buffer.address()
             || old_params->buffer_params[i].bytes_count != new_params->buffer_params[i].bytes_count;
-    if (diag_is_looper(data.parent)) {
-        static int n;
-        if (n++ < 200)
-            std::fprintf(stderr, "[ngs-ulang] parameter voice berulang %p berubah: buffer0 0x%08X loop=%d next=%d | buffer1 0x%08X loop=%d next=%d\n",
-                static_cast<void *>(data.parent), new_params->buffer_params[0].buffer.address(), new_params->buffer_params[0].loop_count,
-                new_params->buffer_params[0].next_buffer_index, new_params->buffer_params[1].buffer.address(),
-                new_params->buffer_params[1].loop_count, new_params->buffer_params[1].next_buffer_index);
-    }
     if (new_data) {
         ADPCMHistory hist_empty{};
         std::fill_n(logical->adpcm_history, SCE_NGS_PLAYER_MAX_PCM_CHANNELS, hist_empty);
@@ -200,18 +179,6 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
                         params->buffer_params[state->current_buffer].buffer.address());
                 }
             } else {
-                // diagnosa suara berulang: buffer yang sudah berulang 16 kali dicatat sekali per putaran ke-16
-                if (logical->current_loop_count == 16) {
-                    diag_mark_looper(data.parent);
-                    static int logged;
-                    if (logged++ < 40)
-                        std::fprintf(stderr, "[ngs-ulang] voice %p buffer %d (0x%08X, %d byte) loop_count=%d next=%d frek=%.0f\n",
-                            static_cast<void *>(data.parent), state->current_buffer,
-                            params->buffer_params[state->current_buffer].buffer.address(),
-                            params->buffer_params[state->current_buffer].bytes_count,
-                            params->buffer_params[state->current_buffer].loop_count,
-                            params->buffer_params[state->current_buffer].next_buffer_index, params->playback_frequency);
-                }
                 data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_LOOPED_BUFFER, logical->current_loop_count,
                     params->buffer_params[state->current_buffer].buffer.address());
             }

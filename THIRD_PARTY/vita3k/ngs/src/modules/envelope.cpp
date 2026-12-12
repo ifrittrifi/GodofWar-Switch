@@ -22,7 +22,6 @@
 #include <cstdio>
 
 namespace ngs {
-bool diag_is_looper(void *v);   // player.cpp (diagnosa suara berulang)
 
 // Port GoW: envelope amplitudo per voice. Sebelumnya hanya meneruskan suara, sehingga suara yang dibuat berulang
 // (loop_count -1) dengan amplitudo yang turun ke 0 lewat envelope terus terdengar keras (suara skill gow2 menumpuk).
@@ -73,15 +72,6 @@ bool EnvelopeModule::process(KernelState &kern, const MemState &mem, const SceUI
         return false;
 
     SceNgsEnvelopeStates *st = data.get_state<SceNgsEnvelopeStates>();
-    if (diag_is_looper(data.parent)) {
-        static int logged;
-        if (logged++ < 20)
-            std::fprintf(stderr, "[ngs-ulang] envelope voice berulang %p: %u titik (%.3f/%ums %.3f/%ums %.3f/%ums %.3f) loop %u..%d posisi titik %d\n",
-                static_cast<void *>(data.parent), n, params->envelopePoints[0].fAmplitude, params->envelopePoints[0].uMsecsToNextPoint,
-                params->envelopePoints[1].fAmplitude, params->envelopePoints[1].uMsecsToNextPoint, params->envelopePoints[2].fAmplitude,
-                params->envelopePoints[2].uMsecsToNextPoint, params->envelopePoints[3].fAmplitude, params->uLoopStart, params->nLoopEnd, st->nCurrentPoint);
-    }
-
     const int32_t granularity = data.parent->rack->system->granularity;
     const float block_ms = 1000.f * static_cast<float>(granularity) / static_cast<float>(data.parent->rack->system->sample_rate);
     const float a0 = envelope_amp(params, n, st->nCurrentPoint, st->fPosition);
