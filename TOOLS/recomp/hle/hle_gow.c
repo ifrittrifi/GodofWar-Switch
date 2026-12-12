@@ -311,7 +311,12 @@ uint32_t gow_video_skip_poll(uint32_t buttons) {
     const uint32_t obj = movie_obj[g], bink = LD32(obj + 0xF4);
     if (!bink) { gow_jump_tick(g, buttons); return 0; }
     /* abaikan START di 15 frame pertama film: tekanan ganda saat melewati film sebelumnya ikut melewati film berikutnya */
-    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15) {
+    static struct timespec last_skip;
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long since = (now.tv_sec - last_skip.tv_sec) * 1000LL + (now.tv_nsec - last_skip.tv_nsec) / 1000000;
+    if ((pressed & SKIP_BUTTON) && LD32(obj + 0xF8) == 0 && guest_ptr_ok(bink) && LD32(bink + 0xC) >= 15
+        && (!last_skip.tv_sec || since >= 1500)) {   /* + 1.5 detik sejak lewati terakhir */
+        last_skip = now;
         ST32(obj + 0xF8, 1);
         fprintf(stderr, "[video] dilewati pada frame %u/%u\n", guest_ptr_ok(bink) ? LD32(bink + 0xC) : 0, guest_ptr_ok(bink) ? LD32(bink + 0x8) : 0);
     }
