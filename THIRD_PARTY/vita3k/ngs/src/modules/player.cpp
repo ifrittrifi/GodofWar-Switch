@@ -19,6 +19,7 @@
 #include <util/log.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <cstring>
 
@@ -178,6 +179,17 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
                         params->buffer_params[state->current_buffer].buffer.address());
                 }
             } else {
+                // diagnosa suara berulang: buffer yang sudah berulang 16 kali dicatat sekali per putaran ke-16
+                if (logical->current_loop_count == 16) {
+                    static int logged;
+                    if (logged++ < 40)
+                        std::fprintf(stderr, "[ngs-ulang] voice %p buffer %d (0x%08X, %d byte) loop_count=%d next=%d frek=%.0f\n",
+                            static_cast<void *>(data.parent), state->current_buffer,
+                            params->buffer_params[state->current_buffer].buffer.address(),
+                            params->buffer_params[state->current_buffer].bytes_count,
+                            params->buffer_params[state->current_buffer].loop_count,
+                            params->buffer_params[state->current_buffer].next_buffer_index, params->playback_frequency);
+                }
                 data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_LOOPED_BUFFER, logical->current_loop_count,
                     params->buffer_params[state->current_buffer].buffer.address());
             }

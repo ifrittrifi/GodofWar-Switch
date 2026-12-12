@@ -24,6 +24,8 @@
 #include <util/log.h>
 #include <util/tracy.h>
 
+#include <cstdio>
+
 TRACY_MODULE_NAME(SceNgs);
 
 struct SceNgsVolumeMatrix {
@@ -866,7 +868,12 @@ EXPORT(SceInt32, sceNgsVoiceKeyOff, ngs::Voice *voice) {
     }
 
     // The next system update ends the voice and calls its finished callback, as games may hold their own locks here
-    voice->rack->system->voice_scheduler.off(emuenv.mem, voice);
+    const int st_before = static_cast<int>(voice->state);
+    const bool ok_off = voice->rack->system->voice_scheduler.off(emuenv.mem, voice);
+    if (!ok_off) {   // diagnosa suara berulang: KeyOff yang tidak berefek
+        static int n;
+        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] KeyOff diabaikan: voice %p keadaan %d jeda=%d\n", static_cast<void *>(voice), st_before, voice->is_paused);
+    }
 
     return SCE_NGS_OK;
 }
@@ -881,7 +888,12 @@ EXPORT(int, sceNgsVoiceKill, ngs::Voice *voice) {
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
     }
 
-    voice->rack->system->voice_scheduler.stop(emuenv.mem, voice);
+    const int st_before = static_cast<int>(voice->state);
+    if (!voice->rack->system->voice_scheduler.stop(emuenv.mem, voice)) {   // diagnosa suara berulang
+        static int n;
+        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] Kill diabaikan: voice %p keadaan %d\n", static_cast<void *>(voice), st_before);
+    }
+    voice->is_pending = false;
 
     return 0;
 }
@@ -988,6 +1000,8 @@ EXPORT(SceUInt32, sceNgsVoicePlay, ngs::Voice *voice) {
 
     voice->is_pending = true;
     if (!voice->rack->system->voice_scheduler.play(emuenv.mem, voice)) {
+        static int n;
+        if (n++ < 40) std::fprintf(stderr, "[ngs-ulang] Play gagal: voice %p keadaan %d (bukan AVAILABLE)\n", static_cast<void *>(voice), static_cast<int>(voice->state));
         return RET_ERROR(SCE_NGS_ERROR);
     }
     voice->is_pending = false;
