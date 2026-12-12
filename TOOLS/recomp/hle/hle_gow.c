@@ -223,7 +223,17 @@ static void gow_unlock_tick(int g) {
    gow1: fn_8104B5DC (mulai lompat ganda) menulis +0x2C0 |= 0x18; +0x160 bita rendah 1 = di tanah, 4/8 = di udara.
      Pemicu fn_8104B862 menolak bila +0x2C0 bit 0x10 menyala.
    Saat tombol lompat (silang 0x4000) baru ditekan di udara, tanda "sudah lompat ganda" dihapus sebelum game membaca
-   tombol itu, jadi lompat ganda tersedia lagi. */
+   tombol itu, jadi lompat ganda tersedia lagi.
+   Batas waktu: pemicu juga mensyaratkan kecepatan vertikal di antara dua batas (saat jatuh makin cepat, lompat ganda
+   ditolak): gow2 fn_8305C248: [k+0xE4] < [[k+0x3AC]+0x80]*16 dan > [[k+0x3AC]+0x84]*16; gow1 fn_8104B862:
+   [k+0xDC] < [[[k+0x2FC]+8]+0xCC]*16 dan > [[[k+0x2FC]+8]+0xD0]*16. Bila di luar, kecepatan vertikal diset ke tengah
+   rentang itu (lompat ganda lalu menulis kecepatannya sendiri). */
+static void gow_jump_window(uint32_t vy_addr, uint32_t p, uint32_t hi_off, uint32_t lo_off) {
+    if (!guest_ptr_ok(p)) return;
+    const float hi = ldf(p + hi_off) * 16.0f, lo = ldf(p + lo_off) * 16.0f, vy = ldf(vy_addr);
+    if (!(lo < hi)) return;
+    if (!(vy < hi && vy > lo)) stf(vy_addr, (lo + hi) * 0.5f);
+}
 static void gow_jump_tick(int g, uint32_t buttons) {
     static int on = -1; static uint32_t last;
     if (on < 0) { on = switch_config("unlimited_jump"); if (on) fprintf(stderr, "[cheat] unlimited_jump aktif\n"); }
@@ -235,15 +245,18 @@ static void gow_jump_tick(int g, uint32_t buttons) {
     if (!guest_ptr_ok(k)) return;
     if (g == 1) {
         const uint32_t st = LD32(k + 0x160) & 0xFF;
-        if (st != 4 && st != 8) return;   /* hanya saat di udara */
+        if (!(st & 0xC)) return;   /* di udara: bit 4 atau 8, syarat pemicu */
         const uint32_t f = LD32(k + 0x2C0);
         if (f & 0x18u) ST32(k + 0x2C0, f & ~0x18u);
+        const uint32_t t = LD32(k + 0x2FC);
+        if (guest_ptr_ok(t)) gow_jump_window(k + 0xDC, LD32(t + 8), 0xCC, 0xD0);
         return;
     }
-    if ((LD32(k + 0x168) & 0xFFFF) != 4) return;
+    if (!(LD32(k + 0x168) & 0xC)) return;   /* di udara: bit 4 (naik) atau 8 (jatuh), syarat pemicu */
     const uint32_t f16c = LD32(k + 0x16C), f368 = LD32(k + 0x368);
     if (f16c & 0x1000000u) ST32(k + 0x16C, f16c & ~0x1000000u);
     if (f368 & 4u) ST32(k + 0x368, f368 & ~4u);
+    gow_jump_window(k + 0xE4, LD32(k + 0x3AC), 0x80, 0x84);
 }
 /* ---- log_lompat (diagnosa): data lompat ganda belum ditemukan dari kode (animasi lompat dipilih dari data gerak).
    Setiap pembacaan tombol, isi objek Kratos 0x1000 byte dibandingkan dengan pembacaan sebelumnya; selama 60 bacaan
